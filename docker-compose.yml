@@ -1,0 +1,27 @@
+# Postgres local para probar Sistema de Inventarios ALDC con el mismo motor que producción (Neon/Supabase).
+# Puerto propio (55460) para no chocar con otros proyectos de la máquina (Manifiesto ALSM usa 55450).
+#
+#   docker compose up -d --wait db     levantar
+#   docker compose down                apagar (los datos se conservan en el volumen)
+#   docker compose down -v             apagar y BORRAR los datos locales
+name: inventarios-aldc
+services:
+  db:
+    image: postgres:16
+    container_name: inventarios-aldc-db
+    environment:
+      POSTGRES_USER: inventarios
+      POSTGRES_PASSWORD: solo-local
+      POSTGRES_DB: inventarios_local
+    ports:
+      - "127.0.0.1:55460:5432"
+    volumes:
+      - datos:/var/lib/postgresql/data
+      - ./deploy/postgres/iniciar.sql:/docker-entrypoint-initdb.d/01-iniciar.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventarios -d inventarios_local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  datos:

@@ -1,0 +1,40 @@
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "type"
+
+# Paleta y tipografía (dic-2026): barra superior azul marino (sin cambios, la usa ui/theme.py),
+# acento azul rey para botones y pestañas activas, fondo gris azulado muy claro, tarjetas blancas,
+# texto azul oscuro y texto secundario gris azulado. Una sola familia tipográfica: Roboto.
+[theme]
+base = "light"
+primaryColor = "#0f47b0"
+backgroundColor = "#f3f6fa"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#172b45"
+linkColor = "#0f47b0"
+borderColor = "#dce5ef"
+showWidgetBorder = true
+font = "Roboto:https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap, sans-serif"
+headingFont = "Roboto:https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap, sans-serif"
+headingFontWeights = [700, 600, 600, 500, 500, 500]
+baseFontSize = 15
+baseRadius = "10px"
+buttonRadius = "8px"
+dataframeBorderColor = "#dce5ef"
+dataframeHeaderBackgroundColor = "#f7f9fc"
+dataframeHeaderTextColor = "#56677e"
+metricValueFontWeight = 700
+
+[theme.sidebar]
+backgroundColor = "#0b1b33"
+secondaryBackgroundColor = "#163e47"
+textColor = "#c6d6e7"
+primaryColor = "#7de1dc"
+borderColor = "#1d3352"
+linkColor = "#7de1dc"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false

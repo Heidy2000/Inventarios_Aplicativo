@@ -1,0 +1,26 @@
+name: Pruebas
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # espejo público de la imagen oficial: evita el límite de descargas anónimas de Docker Hub (429)
+        image: public.ecr.aws/docker/library/postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: inv_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      # Mismo guion que en local (scripts/verificar.py): ruff + pruebas con SQLite + pruebas con PostgreSQL.
+      - name: Verificación completa
+        run: python scripts/verificar.py
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inv_test
