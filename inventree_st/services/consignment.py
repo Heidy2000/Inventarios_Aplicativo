@@ -98,7 +98,7 @@ def register_settlement(session: Session, supplier_id: int, period: str, *, invo
 
     `prices` = {part_id: {list_price, discount_pct, tax_rate}}: precio facturado por unidad antes de descuento e IVA.
     """
-    require(user, "edit")
+    require(user, "stock")
     sup = session.get(Company, supplier_id)
     if sup is None or supplier_id not in consignment_suppliers(session):
         raise ValidationError("El proveedor no tiene bodegas de consignación.")
@@ -164,7 +164,8 @@ def _conciliation_order(session: Session, st: ConsignmentSettlement, user: User 
     """OC de conciliación del cierre mensual: lo consumido y legalizado, al costo neto facturado (antes de IVA).
 
     Es la única orden sin requisición (decisión de Área Limpia, 14-dic-2026). Queda Completa y recibida de una vez:
-    la mercancía ya entró y salió de la bodega de consignación, así que no se recibe en Entradas.
+    la mercancía ya entró y salió de la bodega de consignación, así que no se recibe en Entradas. La crea la
+    legalización, que ya validó el permiso de almacén: por eso no exige además el de compras.
     """
     from ..status import PurchaseOrderStatus
     from .purchasing import CONCILIATION, add_line, create_purchase_order, supplier_part_for
@@ -174,7 +175,7 @@ def _conciliation_order(session: Session, st: ConsignmentSettlement, user: User 
     # empresa que tiene la consignación de este proveedor (si sus bodegas son de una sola)
     owners = {wh.owner_company_id for wh in warehouse_map(session).values()
               if wh is not None and wh.consignment_supplier_id == st.supplier_id}
-    po = create_purchase_order(session, st.supplier, order_type=CONCILIATION, user=user,
+    po = create_purchase_order(session, st.supplier, order_type=CONCILIATION, user=user, _skip_perm=True,
                                company_id=owners.pop() if len(owners) == 1 else None,
                                description=f"Conciliación consignación {st.period} · {st.reference}",
                                supplier_reference=st.invoice_number)
@@ -183,7 +184,7 @@ def _conciliation_order(session: Session, st: ConsignmentSettlement, user: User 
         acc = by_part.setdefault(ln.part_id, [ln.part, Decimal(0), ln.unit_cost])
         acc[1] += Decimal(ln.quantity)
     for part, qty, cost in by_part.values():
-        line = add_line(session, po, supplier_part_for(session, st.supplier, part, user=user), qty,
+        line = add_line(session, po, supplier_part_for(session, st.supplier, part, user=user, _skip_perm=True), qty,
                         purchase_price=cost, notes=st.reference, user=user, _skip_perm=True)
         line.received = qty
     po.status = int(PurchaseOrderStatus.COMPLETE)

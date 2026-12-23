@@ -8,8 +8,11 @@ Creada → En aprobación del área → En aprobación general → Aprobada (en 
   16-dic-2026). Toda requisición pasa por él, aunque se omita el nivel del área.
 - Cada nivel puede aprobar (y bajar la cantidad aprobada, nunca subirla), devolver al solicitante (observación
   obligatoria; al reenviarla vuelve a empezar en el área) o anular (motivo obligatorio).
-- Segregación: nadie decide su propia requisición, y quien aprobó el nivel del área no aprueba el general. Si el
-  solicitante es el aprobador de su área, ese nivel queda registrado como omitido y decide el aprobador general.
+- Si el aprobador del área es también Aprobador general (caso de Financiera), su aprobación vale por los dos niveles y
+  la requisición pasa directo a Compras (22-dic-2026). Quedan registrados los dos niveles a su nombre.
+- Segregación: nadie decide su propia requisición. Fuera del caso anterior, quien aprobó el nivel del área no aprueba el
+  general. Si el solicitante es el aprobador de su área, ese nivel queda registrado como omitido y decide el
+  aprobador general.
 - «Cerrada» cuando todo lo aprobado quedó en órdenes o entregado desde bodega (no por aprobarla ni por tener una
   sola línea en una OC). Bodega puede seguir entregando lo que llegue por esas órdenes; al entregarlo todo queda
   «Atendida».
@@ -246,6 +249,14 @@ def submit_requisition(session: Session, req: Requisition, user: User | None = N
     return req
 
 
+def covers_both_levels(session: Session, req: Requisition, user: User | None) -> bool:
+    """¿Es este usuario el aprobador del área de la requisición y, a la vez, Aprobador general?"""
+    if user is None or not can(user, "approve"):
+        return False
+    approver = area_approver(session, req)
+    return approver is not None and approver.id == user.id
+
+
 def can_decide(session: Session, req: Requisition, user: User | None) -> bool:
     """¿Puede este usuario aprobar o devolver la requisición en su etapa actual?"""
     if user is None or not user.active or req.requested_by == user.username:
@@ -254,7 +265,8 @@ def can_decide(session: Session, req: Requisition, user: User | None) -> bool:
         approver = area_approver(session, req)
         return approver is not None and approver.id == user.id
     if req.status == R.GENERAL:
-        return can(user, "approve") and req.area_approved_by != user.username
+        return can(user, "approve") and (req.area_approved_by != user.username
+                                         or covers_both_levels(session, req, user))
     return False
 
 
@@ -306,21 +318,28 @@ def _apply_quantities(session: Session, req: Requisition, quantities: dict[int, 
 
 def approve_requisition(session: Session, req: Requisition, notes: str = "", user: User | None = None, *,
                         quantities: dict[int, object] | None = None) -> Requisition:
-    """Aprueba la etapa actual. `quantities` = {id_línea: cantidad aprobada} (opcional, solo a la baja)."""
+    """Aprueba la etapa actual; las dos de una vez si quien aprueba el área es también Aprobador general.
+    `quantities` = {id_línea: cantidad aprobada} (opcional, solo a la baja)."""
     lock(session, rows=[req])  # dos aprobadores a la vez: el segundo ve la requisición ya decidida
     _check_decider(session, req, user)
     now = datetime.now()
     _apply_quantities(session, req, quantities, user)
-    if req.status == R.SUBMITTED:
+    area_level = req.status == R.SUBMITTED
+    both = area_level and covers_both_levels(session, req, user)
+    text = notes
+    if area_level:
         req.area_approved_by, req.area_approved_at = user.username, now
         req.status = int(R.GENERAL)
         action, default = "aprobar_area", "Aprobada por el área; pasa a aprobación general"
-    else:
+        if both:  # queda un evento por nivel: la observación va en el primero
+            log_event(session, req, user, notes or "Aprobada por el área", action)
+            text = "Quien aprueba el área es también Aprobador general: su aprobación cubre los dos niveles"
+    if both or not area_level:
         req.general_approved_by, req.general_approved_at = user.username, now
         req.status = int(R.APPROVED)
         action, default = "aprobar_general", "Aprobación general: queda en Compras"
     req.decided_by, req.decided_at, req.decision_notes = user.username, now, notes or ""
-    log_event(session, req, user, notes or default, action)
+    log_event(session, req, user, text or default, action)
     session.flush()
     return req
 
@@ -392,7 +411,7 @@ def create_order_from_requisition_lines(session: Session, supplier_id: int, item
     supplier_part_id (opcional; si no, la referencia del proveedor para ese artículo, que se crea si falta),
     purchase_price (opcional)}]. Todas las líneas deben ser del mismo tipo (elementos u servicios).
     """
-    require(user, "edit")
+    require(user, "purchase")
     from ..models import Company
     from .procurement import PURCHASABLE_REQ_CODES, coverage
     from .purchasing import supplier_part_for
@@ -566,7 +585,7 @@ def visible_requisitions_filter(session: Session, user: User | None):
       sea el aprobador de esa área.
     - Aprobador de un área (de cualquier rol): las de su área ya enviadas (no los borradores sin enviar).
     - Rol Aprobador general: además, las que esperan la aprobación general.
-    - Operador (compras y bodega): además, las aprobadas en adelante y las anuladas después de aprobarse.
+    - Compras y Operador de inventario: además, las aprobadas en adelante y las anuladas después de aprobarse.
     El Solicitante sin área a cargo solo ve las suyas.
     """
     if user is None or user.role in (Role.ADMIN, Role.VIEWER):
@@ -580,7 +599,7 @@ def visible_requisitions_filter(session: Session, user: User | None):
         cond = cond | (Requisition.area_id.in_(areas) & (Requisition.status != int(R.DRAFT)))
     if user.role == Role.APPROVER:
         cond = cond | (Requisition.status == int(R.GENERAL))
-    if user.role == Role.OPERATOR:
+    if user.role in (Role.BUYER, Role.OPERATOR):
         cond = cond | Requisition.status.in_([int(c) for c in IN_PROCUREMENT_CODES]) | (
             (Requisition.status == int(R.CANCELLED)) & Requisition.general_approved_at.is_not(None))
     return cond

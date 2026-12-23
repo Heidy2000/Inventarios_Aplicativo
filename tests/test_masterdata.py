@@ -47,7 +47,7 @@ FULL = dict(
 
 def test_full_workbook_respects_dependencies_and_validations(session, base, people):
     book = _book(**FULL)
-    res = {(r["Hoja"], r["Clave"]): r for r in md.run(session, book, commit=True, user=people["operator"])}
+    res = {(r["Hoja"], r["Clave"]): r for r in md.run(session, book, commit=True, user=people["admin"])}
     cat = md.find_by_path(session, PartCategory, "insumos / aseo / químicos")
     assert cat is not None and cat.parent.description == "Limpieza" and cat.parent.parent.structural
     assert md.find_by_path(session, StockLocation, "Bodega Norte").structural  # se actualizó después de crearse
@@ -71,7 +71,7 @@ def test_full_workbook_respects_dependencies_and_validations(session, base, peop
 
 def test_preview_does_not_persist(session, base, people):
     before = (_count(session, Part), _count(session, PartCategory), _count(session, StockMovement))
-    res = md.run(session, _book(**FULL), commit=False, user=people["operator"])
+    res = md.run(session, _book(**FULL), commit=False, user=people["admin"])
     assert any(r["Resultado"] == NEW for r in res)
     assert (_count(session, Part), _count(session, PartCategory), _count(session, StockMovement)) == before
     assert md.find_by_path(session, PartCategory, "Insumos") is None
@@ -79,26 +79,26 @@ def test_preview_does_not_persist(session, base, people):
 
 def test_updates_only_filled_cells_and_reports_unchanged(session, base, people):
     md.run(session, _book(articulos=[{"codigo": "t-1", "descripcion": "Nueva descripción", "minimo": "25"}]),
-           commit=True, user=people["operator"])
+           commit=True, user=people["admin"])
     screw = base["screw"]
     assert screw.description == "Nueva descripción" and screw.minimum_stock == 25 and screw.name == "Tornillo"
     res = md.run(session, _book(articulos=[{"codigo": "T-1", "minimo": "25,0"}]), commit=True,
-                 user=people["operator"])
+                 user=people["admin"])
     assert res[0]["Resultado"] == SAME
     res = md.run(session, _book(empresas=[{"nombre": "proveedor 1", "telefono": "123"}]), commit=True,
-                 user=people["operator"])
+                 user=people["admin"])
     assert res[0]["Resultado"] == UPDATE and base["sup"].phone == "123"
 
 
 def test_supplier_sku_cannot_switch_part(session, base, people):
     res = md.run(session, _book(proveedores=[{"proveedor": "Proveedor 1", "sku": "SKU-T", "codigo": "M-1"}]),
-                 commit=True, user=people["operator"])
+                 commit=True, user=people["admin"])
     assert res[0]["Resultado"] == ERROR and "otro artículo" in res[0]["Detalle"]
 
 
 def test_bad_bool_and_permissions(session, base, people):
     res = md.run(session, _book(articulos=[{"codigo": "T-1", "comprable": "quizás"}]), commit=True,
-                 user=people["operator"])
+                 user=people["admin"])
     assert res[0]["Resultado"] == ERROR and "sí o no" in res[0]["Detalle"]
     with pytest.raises(PermissionDenied):
         md.run(session, _book(articulos=[{"codigo": "T-9", "nombre": "x"}]), commit=True, user=people["requester"])
@@ -109,19 +109,19 @@ def test_read_upload_and_template_roundtrip(session, base, people):
     sheets = md.read_upload("plantilla.xlsx", tpl)
     assert set(sheets) == set(md.ORDER)  # la hoja de instrucciones se ignora
     # la plantilla de ejemplo se puede cargar tal cual sobre una base con el escenario mínimo
-    res = md.run(session, sheets, commit=True, user=people["operator"])
+    res = md.run(session, sheets, commit=True, user=people["admin"])
     assert [r for r in res if r["Resultado"] == ERROR] == []
     csv = "Código;Nombre;Categoría\nN-1;Nuevo;Tornillería\n".encode("utf-8")
     one = md.read_upload("art.csv", csv, entity="articulos")
     assert list(one) == ["articulos"]
-    md.run(session, one, commit=True, user=people["operator"])
+    md.run(session, one, commit=True, user=people["admin"])
     assert session.scalars(select(Part).where(Part.IPN == "N-1")).one().category.name == "Tornillería"
     with pytest.raises(ValidationError, match="hoja reconocida"):
         buf = io.BytesIO()
         pd.DataFrame({"a": [1]}).to_excel(buf, index=False, sheet_name="otra")
         md.read_upload("x.xlsx", buf.getvalue())
     with pytest.raises(ValidationError, match="falta la columna"):
-        md.run(session, _book(articulos=[{"nombre": "sin código"}]), commit=False, user=people["operator"])
+        md.run(session, _book(articulos=[{"nombre": "sin código"}]), commit=False, user=people["admin"])
 
 
 def test_categories_with_parent_column(session, people):
@@ -165,7 +165,7 @@ def test_cost_centers_and_consignment_warehouses(session, base, people):
         centros_costo=[{"codigo": "DB010600", "nombre": "Staf Mantenimiento", "tipo": "área"},
                        {"codigo": "FUZ198", "nombre": "Carga lateral", "tipo": "vehículo", "area": "DB010600"},
                        {"codigo": "X9", "nombre": "Malo", "tipo": "camión"}])
-    res = md.run(session, book, commit=True, user=people["operator"])
+    res = md.run(session, book, commit=True, user=people["admin"])
     errors = [r for r in res if r["Resultado"] == ERROR]
     assert [r["Clave"] for r in errors] == ["X9"]
     consig = md.find_by_path(session, StockLocation, "Consignación Scania")

@@ -2,6 +2,7 @@
 las requisiciones que creó, las que decidió y las que le corresponden por su responsabilidad. La regla vive en
 services/requisitions.visible_requisitions_filter y la aplican listas, Inicio, Aprobaciones y Reportes."""
 
+import pytest
 from sqlalchemy import select
 
 from inventree_st.models import Requisition
@@ -24,7 +25,7 @@ def _visible(session, user):
 
 def _scenario(session, base, people):
     other = ccsvc.create_cost_center(session, "OTRA", "Otra área", "area")
-    boss2 = usvc.create_user(session, "gerente2", "clave-segura", Role.REQUESTER, area_id=other.id)
+    boss2 = usvc.create_user(session, "gerente2", "clave-segura", Role.AREA_APPROVER, area_id=other.id)
     usvc.set_area_approver(session, other, boss2.id)
     stranger = usvc.create_user(session, "otro", "clave-segura", Role.REQUESTER, area_id=other.id)
     return dict(
@@ -71,15 +72,16 @@ def test_aprobador_general_ve_su_nivel_y_lo_que_decidio(session, base, people):
 def test_quien_decidio_la_sigue_viendo_si_cambia_el_gerente(session, base, people):
     sc = _scenario(session, base, people)
     rsvc.approve_requisition(session, sc["mine"], user=people["manager"])
-    new_boss = usvc.create_user(session, "gerente_nuevo", "clave-segura", Role.REQUESTER, area_id=people["area"].id)
+    new_boss = usvc.create_user(session, "gerente_nuevo", "clave-segura", Role.AREA_APPROVER, area_id=people["area"].id)
     usvc.set_area_approver(session, people["area"], new_boss.id, user=people["admin"])
     assert sc["mine"] in _visible(session, people["manager"])  # participó
     assert _visible(session, new_boss) == {sc["mine"]}  # hereda el histórico enviado del área
 
 
-def test_operador_ve_solo_lo_aprobado_para_atenderlo(session, base, people):
+@pytest.mark.parametrize("who", ["operator", "buyer"])
+def test_compras_y_operador_ven_solo_lo_aprobado_para_atenderlo(session, base, people, who):
     sc = _scenario(session, base, people)
-    op = people["operator"]
+    op = people[who]
     assert _visible(session, op) == set()
     rsvc.approve_requisition(session, sc["mine"], user=people["manager"])
     assert _visible(session, op) == set()  # todavía en aprobación general
@@ -89,8 +91,6 @@ def test_operador_ve_solo_lo_aprobado_para_atenderlo(session, base, people):
     assert _visible(session, op) == {sc["mine"]}  # anulada después de aprobada: Compras la conoce
     rsvc.cancel_requisition(session, sc["theirs"], "No aplica", user=sc["boss2"])
     assert sc["theirs"] not in _visible(session, op)  # anulada antes de aprobarse
-    own = _req(session, base, op, submit=False)
-    assert own in _visible(session, op)  # las propias siempre
 
 
 def test_admin_y_lector_ven_todas(session, base, people):

@@ -30,7 +30,7 @@ from . import companies as csvc
 from . import costcenters as ccsvc
 from . import parts as psvc
 from . import stock as stsvc
-from .common import ValidationError, non_negative, positive, require
+from .common import PermissionDenied, ValidationError, can, non_negative, positive, require
 
 NEW, UPDATE, SAME, ERROR = bulk.NEW, bulk.UPDATE, bulk.SAME, bulk.ERROR
 SEP = "/"
@@ -300,7 +300,7 @@ def _supplier_part_row(session, r, user):
         kw = {k: v for k, v in data.items() if v is not None and k != "active"}
         csvc.create_supplier_part(session, part, sup, sku, user=user, **kw)
         return NEW, key
-    require(user, "edit")
+    require(user, "purchase")
     if sp.part_id != part.id:
         raise ValidationError(f"El SKU {sku} de {sup.name} ya está asociado a otro artículo.")
     changes = _apply_changes(sp, data)
@@ -495,10 +495,18 @@ def read_upload(filename: str, data: bytes, entity: str | None = None) -> dict[s
     return sheets
 
 
+def entity_perm(entity: str) -> str:
+    """Proveedores y sus referencias son de Compras; el resto del catálogo y las existencias, de Almacén."""
+    return "purchase" if entity in ("empresas", "proveedores") else "stock"
+
+
 def run(session: Session, sheets: dict[str, pd.DataFrame], *, commit: bool, stock_mode: str = "conteo",
         default_location_id: int | None = None, user: User | None = None) -> list[dict]:
     """Procesa las hojas en orden. Con commit=False todo se revierte (vista previa)."""
-    require(user, "edit")
+    denied = [ENTITIES[e]["label"] for e in ORDER if e in sheets and not can(user, entity_perm(e))]
+    if denied:
+        raise PermissionDenied(f"Tu rol no permite cargar: {', '.join(denied)}. Quita esas hojas del archivo o pide la "
+                               "carga a quien maneje ese módulo.")
     normalized = {e: _normalize(e, sheets[e]) for e in ORDER if e in sheets}
     results: list[dict] = []
     outer = session.begin_nested()

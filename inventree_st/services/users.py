@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..models import CostCenter, User
 from ..status import Role
-from .common import ValidationError, require, require_text
+from .common import PERMISSIONS, ValidationError, can, require, require_text
 
 _ITER = 390_000
 
@@ -94,6 +94,12 @@ def update_user(session: Session, target: User, *, role: str | None = None, acti
             raise ValidationError("Rol inválido.")
         if target.role == Role.ADMIN and role != Role.ADMIN and _admin_count(session) <= 1:
             raise ValidationError("Debe quedar al menos un administrador activo.")
+        if role != target.role and role not in PERMISSIONS["approve_area"]:
+            areas = session.scalars(select(CostCenter.name).where(CostCenter.approver_id == target.id,
+                                                                  CostCenter.active)).all()
+            if areas:
+                raise ValidationError(f"«{target.username}» es el aprobador de {', '.join(areas)}: asigna otro aprobador "
+                                      "a esas áreas antes de darle un rol que no aprueba.")
         target.role = role
     if active is not None:
         if not active and target.role == Role.ADMIN and _admin_count(session) <= 1:
@@ -130,13 +136,22 @@ def set_area_approver(session: Session, area: CostCenter, approver_id: int | Non
         approver = session.get(User, approver_id)
         if approver is None or not approver.active:
             raise ValidationError("El aprobador debe ser un usuario activo.")
-        if approver.role == Role.VIEWER:
-            raise ValidationError(f"«{approver.username}» tiene rol Solo lectura: no puede aprobar.")
+        if not can(approver, "approve_area"):
+            raise ValidationError(f"«{approver.username}» tiene rol {Role.LABELS.get(approver.role, approver.role)}: "
+                                  "dale primero el rol Aprobador de área (o Aprobador general).")
         area.approver = approver
     else:
         area.approver = None
     session.flush()
     return area
+
+
+def approvers_without_role(session: Session) -> list[CostCenter]:
+    """Áreas cuyo aprobador se asignó antes de que existiera el rol Aprobador de área y conserva otro rol. Siguen
+    aprobando, para no detener requisiciones, hasta que el administrador les cambie el rol."""
+    areas = session.scalars(select(CostCenter).where(CostCenter.kind == "area", CostCenter.active,
+                                                     CostCenter.approver_id.is_not(None)).order_by(CostCenter.code))
+    return [a for a in areas if a.approver.role not in PERMISSIONS["approve_area"]]
 
 
 def change_own_password(session: Session, user: User, current: str, new: str) -> None:

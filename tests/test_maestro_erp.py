@@ -19,7 +19,7 @@ def _book(**sheets):
 
 
 def _run(session, people, **sheets):
-    return md.run(session, _book(**sheets), commit=True, user=people["operator"])
+    return md.run(session, _book(**sheets), commit=True, user=people["admin"])
 
 
 def test_articulo_guarda_los_datos_del_erp(session, people):
@@ -53,15 +53,15 @@ def test_nombres_repetidos_se_admiten_con_codigos_distintos(session, people):
     res = _run(session, people, articulos=[{"codigo": "A-1", "nombre": "ABRAZADERA 3/4"},
                                            {"codigo": "A-2", "nombre": "ABRAZADERA 3/4"}])
     assert [r["Resultado"] for r in res] == [md.NEW, md.NEW], res
-    psvc.create_part(session, user=people["operator"], name="Sin código")
+    psvc.create_part(session, user=people["admin"], name="Sin código")
     with pytest.raises(ValidationError, match="sin código"):
-        psvc.create_part(session, user=people["operator"], name="sin código")
+        psvc.create_part(session, user=people["admin"], name="sin código")
 
 
 def test_nombre_largo_hasta_200(session, people):
-    psvc.create_part(session, user=people["operator"], name="x" * 200, IPN="L-1")
+    psvc.create_part(session, user=people["admin"], name="x" * 200, IPN="L-1")
     with pytest.raises(ValidationError, match="200"):
-        psvc.create_part(session, user=people["operator"], name="y" * 201, IPN="L-2")
+        psvc.create_part(session, user=people["admin"], name="y" * 201, IPN="L-2")
 
 
 def test_iva_invalido_y_fecha_invalida_se_reportan(session, people):
@@ -72,7 +72,7 @@ def test_iva_invalido_y_fecha_invalida_se_reportan(session, people):
 
 
 def test_iva_sugerido_en_entradas(session, people):
-    u = people["operator"]
+    u = people["admin"]
     general = psvc.create_part(session, user=u, name="General", IPN="G-1")
     reducido = psvc.create_part(session, user=u, name="Reducido", IPN="G-2", tax_rate=Decimal(5))
     exento = psvc.create_part(session, user=u, name="Exento", IPN="G-3", tax_rate=Decimal(19), tax_exempt=True)

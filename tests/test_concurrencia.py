@@ -52,7 +52,7 @@ def world(factory):
     cc = ccsvc.create_cost_center(s, "DB010600", "Mantenimiento")
     users = {n: usvc.create_user(s, n, "clave-segura", r, area_id=cc.id).id for n, r in
              [("solicitante", Role.REQUESTER), ("aprob1", Role.APPROVER), ("aprob2", Role.APPROVER),
-              ("gerente", Role.REQUESTER)]}
+              ("gerente", Role.AREA_APPROVER)]}
     usvc.set_area_approver(s, cc, users["gerente"])
     buy(s, dict(sup=sup, sp_unit=sp_unit, a=a), 10, 1000)
     s.commit()

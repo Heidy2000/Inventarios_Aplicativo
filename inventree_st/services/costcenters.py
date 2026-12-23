@@ -38,7 +38,7 @@ def _validate(session: Session, cc: CostCenter | None, code: str, name: str, kin
 
 def create_cost_center(session: Session, code: str, name: str, kind: str = "area", area_id: int | None = None,
                        active: bool = True, user: User | None = None, accounting_code: str = "") -> CostCenter:
-    require(user, "edit")
+    require(user, "stock")
     code, name = _validate(session, None, code, name, kind, area_id)
     cc = CostCenter(code=code, name=name, kind=kind, area_id=area_id or None, active=active,
                     accounting_code=_accounting(accounting_code))
@@ -48,7 +48,7 @@ def create_cost_center(session: Session, code: str, name: str, kind: str = "area
 
 
 def update_cost_center(session: Session, cc: CostCenter, user: User | None = None, **fields) -> CostCenter:
-    require(user, "edit")
+    require(user, "stock")
     kind = fields.get("kind", cc.kind)
     area_id = fields.get("area_id", cc.area_id) or None
     code, name = _validate(session, cc, fields.get("code", cc.code), fields.get("name", cc.name), kind, area_id)

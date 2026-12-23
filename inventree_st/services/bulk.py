@@ -228,7 +228,7 @@ def summarize(rows: list[dict]) -> dict[str, int]:
 def apply(session: Session, df: pd.DataFrame, mode: str, default_location_id: int | None = None, notes: str = "",
           user: User | None = None) -> tuple[StockMovement, list[dict]]:
     """Revalida y aplica las filas válidas en un documento CAR-…. Devuelve (documento, filas con resultado)."""
-    require(user, "edit")
+    require(user, "stock")
     rows = analyze(session, df, mode, default_location_id)
     if is_postgres(session):  # bloquea los artículos del archivo y recalcula con los saldos de ese momento
         lock(session, parts=[r["_part_id"] for r in rows])

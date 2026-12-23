@@ -21,18 +21,24 @@ class PermissionDenied(ValidationError):
 
 
 # ---------------------------------------------------------------- permisos
-# Control de acceso por rol (revisado con Área Limpia el 16-dic-2026). Cada permiso es una capacidad; los menús
-# (app.py, PAGE_PERMS en ui/common.py) y los servicios usan los mismos nombres, así que ocultar una opción y
-# rechazar la operación salen de esta misma tabla.
+# Control de acceso por rol (revisado con Área Limpia el 22-dic-2026: cada perfil abre solo su módulo). Cada permiso es
+# una capacidad; los menús (services/access.PAGE_PERMS) y los servicios usan los mismos nombres, así que ocultar una
+# opción y rechazar la operación salen de esta misma tabla.
+_REQUESTERS = {Role.ADMIN, Role.APPROVER, Role.AREA_APPROVER, Role.REQUESTER}
 PERMISSIONS: dict[str, set[str]] = {
-    "view": set(Role.ALL),  # Inicio, Requisiciones (con la regla de visibilidad), Mi cuenta
-    "reports": set(Role.ALL),  # entrar a Reportes; qué reportes ve cada uno depende de "inventory"
-    "request": {Role.ADMIN, Role.APPROVER, Role.OPERATOR, Role.REQUESTER},  # crear requisiciones
-    # consultar inventario, compras, costos y movimientos (solo lectura): todos menos el solicitante
-    "inventory": {Role.ADMIN, Role.APPROVER, Role.OPERATOR, Role.VIEWER},
-    # registrar: órdenes de compra, entradas, salidas, traslados, devoluciones, cargas, maestros. El Aprobador general ya
-    # no registra (separación aprobar ≠ ejecutar, 16-dic-2026): aprueba y consulta.
-    "edit": {Role.ADMIN, Role.OPERATOR},
+    "view": set(Role.ALL),  # Mi cuenta y cerrar sesión
+    "home": _REQUESTERS,  # Inicio; Compras, Operador y Lectura entran directo a su módulo
+    "request": _REQUESTERS,  # módulo Requisiciones: crear y seguir las que le corresponden
+    "reports": _REQUESTERS | {Role.VIEWER},  # qué reportes ve cada uno depende de "inventory"
+    # ver datos de inventario y costos dentro de los módulos que el rol abre
+    "inventory": {Role.ADMIN, Role.APPROVER, Role.BUYER, Role.OPERATOR, Role.VIEWER},
+    "purchase_view": {Role.ADMIN, Role.APPROVER, Role.BUYER},  # abrir Compras
+    "stock_view": {Role.ADMIN, Role.APPROVER, Role.OPERATOR},  # abrir Almacén
+    # registrar. El Aprobador general no registra (separación aprobar ≠ ejecutar, 16-dic-2026): aprueba y consulta.
+    "purchase": {Role.ADMIN, Role.BUYER},  # órdenes de compra y de servicio, proveedores
+    "stock": {Role.ADMIN, Role.OPERATOR},  # entradas, salidas, traslados, devoluciones, cargas, artículos, bodegas
+    # quién puede ser asignado como aprobador de un área (primer nivel)
+    "approve_area": {Role.APPROVER, Role.AREA_APPROVER},
     # aprobación general: SOLO el rol Aprobador general; todo pasa por ese perfil, ni el administrador la decide
     # (16-dic-2026). El administrador conserva devolver o anular una requisición atascada.
     "approve": {Role.APPROVER},

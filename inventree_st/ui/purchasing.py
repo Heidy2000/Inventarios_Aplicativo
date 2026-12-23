@@ -46,7 +46,7 @@ def render_companies():
     s = db()
     page_header("Empresas", "Agregar / modificar")
     st.caption("Proveedores. Aquí se registran las partes de proveedor (SKU, empaque y costo).")
-    if allowed("edit"):
+    if allowed("purchase"):
         with st.expander("➕ Nueva empresa"):
             data = _company_form("company_new")
             if data:
@@ -69,7 +69,7 @@ def render_companies():
         table([{"id": sp.id, "SKU": sp.SKU, "Parte": sp.part.full_name, "Empaque": sp.packaging, "Und. por empaque": q(sp.pack_quantity),
                 "Costo por empaque": money(sp.base_cost, c.currency), "Principal": "Sí" if sp.primary else "",
                 "Activa": "Sí" if sp.active else "No"} for sp in c.supplied_parts], key=f"sp_{cid}", select=False)
-        if c.is_supplier and allowed("edit"):
+        if c.is_supplier and allowed("purchase"):
             with st.form(f"sp_new_{cid}", clear_on_submit=True):
                 st.markdown("**Nueva parte de proveedor**")
                 c1, c2 = st.columns([3, 2])
@@ -94,7 +94,7 @@ def render_companies():
         table([{"id": p.id, "Referencia": p.reference, "Estado": POS.label_of(p.status), "Descripción": p.description,
                 "Total": money(posvc.order_total(p), c.currency)} for p in pos], key=f"cpo_{cid}", select=False)
     with tabs[2]:
-        if allowed("edit"):
+        if allowed("purchase"):
             data = _company_form(f"company_edit_{cid}", c)
             if data:
                 act(lambda s, u: csvc.update_company(s, s.get(Company, cid), user=u, **data), "Empresa actualizada.")
@@ -158,7 +158,7 @@ def _po_detail(po: PurchaseOrder):
             "Subtotal": money(Decimal(ln.quantity) * Decimal(ln.purchase_price) if ln.purchase_price is not None
                               else None, cur), "Notas": ln.notes} for ln in po.lines], key=f"pol_{poid}", select=False)
     st.markdown(f"**Total: {money(posvc.order_total(po), cur)}**")
-    if not allowed("edit"):
+    if not allowed("purchase"):
         return
 
     cols = st.columns(5)
@@ -250,7 +250,7 @@ def _to_purchase():
                           help=ROTATION_HELP)}, on_select="rerun",
                       selection_mode="multi-row", key=f"tp_sel_{kind}_{len(rows)}")
     picked = [int(df.iloc[i]["id"]) for i in (ev.selection.rows if ev and ev.selection else []) if i < len(df)]
-    if not allowed("edit"):
+    if not allowed("purchase"):
         return
     if not picked:
         st.caption("Selecciona en la tabla las líneas que vas a pedir al mismo proveedor.")

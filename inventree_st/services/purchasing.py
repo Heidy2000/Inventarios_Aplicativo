@@ -40,9 +40,11 @@ def create_purchase_order(session: Session, supplier: Company, *, description: s
                           supplier_reference: str = "", destination_id: int | None = None,
                           target_date: date | None = None, reference: str | None = None,
                           purchase_type: str = "estrategica", order_type: str = "compra",
-                          company_id: int | None = None, user: User | None = None) -> PurchaseOrder:
+                          company_id: int | None = None, user: User | None = None,
+                          _skip_perm: bool = False) -> PurchaseOrder:
     """`company_id`: empresa propia que compra (la de sus requisiciones; si se omite, la toma la primera línea)."""
-    require(user, "edit")
+    if not _skip_perm:
+        require(user, "purchase")
     if not supplier.is_supplier or not supplier.active:
         raise ValidationError(f"«{supplier.name}» no es un proveedor activo.")
     if order_type not in ALL_ORDER_TYPES:
@@ -90,7 +92,7 @@ def add_line(session: Session, po: PurchaseOrder, supplier_part: SupplierPart, q
     hacia arriba al empaque, nada más) y del mismo artículo. Excepción: las OC de conciliación de consignación.
     """
     if not _skip_perm:
-        require(user, "edit")
+        require(user, "purchase")
     rl = session.get(RequisitionLine, requisition_line_id) if requisition_line_id else None
     lock(session, rows=[po, rl.requisition if rl is not None else None])
     _editable(po)
@@ -152,7 +154,8 @@ def _check_requisition_line(session: Session, po: PurchaseOrder, supplier_part: 
                               f"decir, hasta {allowed_packs} empaques de {pack}. Se intentan pedir {qty}.")
 
 
-def supplier_part_for(session: Session, supplier: Company, part: Part, user: User | None = None) -> SupplierPart:
+def supplier_part_for(session: Session, supplier: Company, part: Part, user: User | None = None,
+                      _skip_perm: bool = False) -> SupplierPart:
     """Referencia del proveedor para el artículo: la activa existente o, si no hay, una nueva por unidad.
 
     La nueva usa el código interno del artículo como referencia (SKU) y no fija costo, para que la orden no
@@ -172,14 +175,14 @@ def supplier_part_for(session: Session, supplier: Company, part: Part, user: Use
     base, n = sku, 2
     while sku in taken:
         sku, n = f"{base}-{n}", n + 1
-    return create_supplier_part(session, part, supplier, sku, pack_quantity=1, user=user)
+    return create_supplier_part(session, part, supplier, sku, pack_quantity=1, user=user, _skip_perm=_skip_perm)
 
 
 def add_part_line(session: Session, po: PurchaseOrder, part: Part, quantity, *, purchase_price=None,
                   notes: str = "", requisition_line_id: int | None = None,
                   user: User | None = None) -> PurchaseOrderLine:
     """Agrega un artículo por su código, sin exigir que exista antes la referencia del proveedor."""
-    require(user, "edit")
+    require(user, "purchase")
     _editable(po)
     sp = supplier_part_for(session, po.supplier, part, user=user)
     return add_line(session, po, sp, quantity, purchase_price=purchase_price, notes=notes,
@@ -187,7 +190,7 @@ def add_part_line(session: Session, po: PurchaseOrder, part: Part, quantity, *, 
 
 
 def remove_line(session: Session, line: PurchaseOrderLine, user: User | None = None) -> None:
-    require(user, "edit")
+    require(user, "purchase")
     lock(session, rows=[line.order])
     _editable(line.order)
     if Decimal(line.received or 0) > 0:
@@ -211,7 +214,7 @@ def _reqs_of(po: PurchaseOrder):
 
 
 def place_order(session: Session, po: PurchaseOrder, user: User | None = None) -> PurchaseOrder:
-    require(user, "edit")
+    require(user, "purchase")
     lock(session, rows=[po])
     if po.status not in (S.PENDING, S.ON_HOLD):
         raise ValidationError("Solo se pueden emitir órdenes Pendientes o En espera.")
@@ -224,7 +227,7 @@ def place_order(session: Session, po: PurchaseOrder, user: User | None = None) -
 
 
 def hold_order(session: Session, po: PurchaseOrder, user: User | None = None) -> PurchaseOrder:
-    require(user, "edit")
+    require(user, "purchase")
     lock(session, rows=[po])
     if po.status not in (S.PENDING, S.PLACED):
         raise ValidationError("Solo se pueden poner en espera órdenes Pendientes o Emitidas.")
@@ -234,7 +237,7 @@ def hold_order(session: Session, po: PurchaseOrder, user: User | None = None) ->
 
 
 def cancel_order(session: Session, po: PurchaseOrder, user: User | None = None) -> PurchaseOrder:
-    require(user, "edit")
+    require(user, "purchase")
     lock(session, rows=[po])
     if po.status in (S.COMPLETE, S.CANCELLED):
         raise ValidationError("La orden ya está cerrada.")
@@ -245,7 +248,7 @@ def cancel_order(session: Session, po: PurchaseOrder, user: User | None = None) 
 
 
 def complete_order(session: Session, po: PurchaseOrder, force: bool = False, user: User | None = None):
-    require(user, "edit")
+    require(user, "purchase")
     lock(session, rows=[po])
     if po.status != S.PLACED:
         raise ValidationError("Solo se pueden completar órdenes Emitidas.")
@@ -270,7 +273,7 @@ def receive_line(session: Session, line: PurchaseOrderLine, quantity, location_i
     Diferencia con InvenTree: por defecto se bloquea recibir más de lo pedido (InvenTree lo permite);
     usar ``allow_over_receive=True`` para aceptarlo.
     """
-    require(user, "edit")
+    require(user, "stock")
     po = line.order
     lock(session, rows=[po])  # lo recibido se relee con el bloqueo tomado
     if po.status != S.PLACED:
@@ -317,11 +320,11 @@ def receive_service(session: Session, line: PurchaseOrderLine, quantity, *, rece
                     user: User | None = None) -> ServiceReceipt:
     """Recibido a satisfacción de una línea de orden de servicio. No mueve inventario.
 
-    SUPUESTOS (pregunta N): lo registra quien tiene permiso de edición, indicando quién recibe a satisfacción;
+    SUPUESTOS (pregunta N): lo registra quien tiene permiso de compras, indicando quién recibe a satisfacción;
     se admite recibir por partes; el costo va al centro de costo de la requisición de origen o, si la orden no
     viene de una requisición, al que se indique aquí (obligatorio).
     """
-    require(user, "edit")
+    require(user, "purchase")
     po = line.order
     lock(session, rows=[po])  # lo recibido se relee con el bloqueo tomado
     if po.order_type != "servicio":

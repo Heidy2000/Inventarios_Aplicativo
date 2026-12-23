@@ -80,7 +80,7 @@ def available(session: Session, part_id: int, location_id: int | None) -> Decima
 def create_transfer(session: Session, *, source_id: int | None, destination_id: int | None,
                     date: datetime | None = None, agency: str = "", notes: str = "",
                     user: User | None = None) -> WarehouseTransfer:
-    require(user, "edit")
+    require(user, "stock")
     when = _check_header(session, source_id, destination_id, date)
     tr = WarehouseTransfer(reference=next_reference(session, WarehouseTransfer, PREFIX), agency=(agency or "")[:128],
                            date=when, source_id=source_id, destination_id=destination_id, status=int(W.CREATED),
@@ -93,7 +93,7 @@ def create_transfer(session: Session, *, source_id: int | None, destination_id: 
 def update_transfer(session: Session, tr: WarehouseTransfer, *, source_id: int | None, destination_id: int | None,
                     date: datetime | None = None, agency: str = "", notes: str = "",
                     user: User | None = None) -> WarehouseTransfer:
-    require(user, "edit")
+    require(user, "stock")
     lock(session, rows=[tr])
     _editable(tr)
     tr.date = _check_header(session, source_id, destination_id, date)
@@ -106,7 +106,7 @@ def update_transfer(session: Session, tr: WarehouseTransfer, *, source_id: int |
 def add_line(session: Session, tr: WarehouseTransfer, part_id: int | None, quantity,
              user: User | None = None) -> WarehouseTransferLine:
     """Agrega un artículo. Si ya estaba, suma la cantidad (un renglón por artículo)."""
-    require(user, "edit")
+    require(user, "stock")
     lock(session, rows=[tr])
     _editable(tr)
     part = session.get(Part, part_id) if part_id else None
@@ -131,7 +131,7 @@ def add_line(session: Session, tr: WarehouseTransfer, part_id: int | None, quant
 
 
 def remove_line(session: Session, tr: WarehouseTransfer, line_id: int, user: User | None = None) -> None:
-    require(user, "edit")
+    require(user, "stock")
     lock(session, rows=[tr])
     _editable(tr)
     line = next((ln for ln in tr.lines if ln.id == line_id), None)
@@ -143,7 +143,7 @@ def remove_line(session: Session, tr: WarehouseTransfer, line_id: int, user: Use
 
 def process_transfer(session: Session, tr: WarehouseTransfer, user: User | None = None) -> WarehouseTransfer:
     """Mueve las existencias y escribe el movimiento TRA-…. Todo o nada: si un renglón no alcanza, no mueve nada."""
-    require(user, "edit")
+    require(user, "stock")
     lock(session, rows=[tr], parts=[ln.part_id for ln in tr.lines])
     _editable(tr)
     if not tr.lines:
@@ -176,7 +176,7 @@ def process_transfer(session: Session, tr: WarehouseTransfer, user: User | None 
 
 def cancel_transfer(session: Session, tr: WarehouseTransfer, user: User | None = None) -> WarehouseTransfer:
     """Anula un traslado que aún no se procesó (nunca movió existencias)."""
-    require(user, "edit")
+    require(user, "stock")
     lock(session, rows=[tr])
     _editable(tr)
     tr.status = int(W.CANCELLED)

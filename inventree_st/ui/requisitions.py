@@ -12,6 +12,7 @@ from ..models import Part, Requisition, RequisitionAttachment, RequisitionLine, 
 from ..services import parts as psvc
 from ..services import procurement as prc
 from ..services import requisitions as rsvc
+from ..services.access import page_allowed
 from ..services.purchasing import PURCHASE_TYPES
 from ..status import DELIVERABLE_REQ_CODES, EDITABLE_REQ_CODES, Role, req_group
 from ..status import RequisitionStatus as R
@@ -320,13 +321,13 @@ def _tab_supply(req: Requisition, editable: bool, me):
                     act(lambda s, u: rsvc.cancel_requisition(s, s.get(Requisition, rid), reason, user=u),
                         "Requisición anulada.")
 
-    if req.status in DELIVERABLE_REQ_CODES and allowed("edit") and not services:
+    if req.status in DELIVERABLE_REQ_CODES and allowed("stock") and not services:
         st.info("Para entregar desde bodega, registra una **Salida** y elige esta requisición: las cantidades "
                 "pendientes se cargan solas.")
         if st.button("Registrar salida para esta requisición", key=f"req_to_exit_{rid}", icon=":material/outbox:"):
             go_to("salidas", exit_req_preset=rid)
 
-    if req.status in prc.PURCHASABLE_REQ_CODES and allowed("edit"):
+    if req.status in prc.PURCHASABLE_REQ_CODES and allowed("purchase"):
         pending = prc.to_purchase_by_line(s, req)
         if any(v > 0 for v in pending.values()):
             st.info("Lo pendiente por comprar de esta requisición se pide desde **Compras → Órdenes de compra**, "
@@ -425,8 +426,6 @@ def _scope_text(s, me) -> str:
         parts.append("las enviadas de las áreas que apruebas")
     if me.role == Role.APPROVER:
         parts.append("las que esperan aprobación general")
-    if me.role == Role.OPERATOR:
-        parts.append("las aprobadas, para atenderlas en Compras y Almacén")
     return "Ves " + ", ".join(parts[:-1]) + " y " + parts[-1] + "."
 
 
@@ -444,9 +443,10 @@ def render_approvals():
     page_header("Aprobaciones", "Aprobar, devolver o anular")
     st.caption("Primero aprueba el aprobador del área de quien solicita; después, el aprobador general. Cada nivel "
                "puede bajar la cantidad aprobada (nunca subirla), devolver al solicitante con una observación o "
-               "anular con un motivo. Nadie decide su propia requisición.")
-    if not (allowed("approve") or allowed("admin") or rsvc.is_area_approver(s, me)):
-        st.info("Este módulo es para aprobadores de área y usuarios con rol Aprobador general.")
+               "anular con un motivo. Nadie decide su propia requisición. Si el aprobador del área es también el aprobador "
+               "general, su aprobación cubre los dos niveles.")
+    if not page_allowed(s, me, "aprobaciones"):
+        st.info("Este módulo es para los roles Aprobador de área y Aprobador general.")
         return
     is_admin = me is not None and me.role == Role.ADMIN
     # el administrador no aprueba (todo pasa por el Aprobador general), pero ve todas las pendientes para poder
@@ -458,6 +458,9 @@ def render_approvals():
     if is_admin:
         st.caption("Como administrador puedes devolver o anular una requisición atascada, pero no aprobarla.")
     rid = table(_req_rows(pending), key="appr_table")
+    if me is not None and me.role == Role.AREA_APPROVER and not rsvc.is_area_approver(s, me):
+        st.warning("Todavía no tienes un área asignada para aprobar. Pide al administrador que te asigne en "
+                   "Config → Administración → Áreas y aprobadores.")
     if is_admin:
         general = rsvc.general_approvers(s)
         if len(general) < 2:
@@ -491,6 +494,8 @@ def _decision_panel(req: Requisition, me):
         st.markdown("**Archivos adjuntos**")
         _attachments_list(req, f"appr_files_{rid}")
     form_section(f"Decisión · {R.label_of(req.status)}")
+    if req.status == R.SUBMITTED and rsvc.covers_both_levels(db(), req, me):
+        st.info("Apruebas esta área y también la aprobación general: al aprobar, la requisición pasa directo a Compras.")
     st.caption("Ajusta la columna «Aprobado» solo si apruebas menos de lo pedido (0 excluye la línea).")
     # existencia y rotación al decidir: lo disponible en las bodegas de la empresa de la requisición
     services = req.kind == "servicios"

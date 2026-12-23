@@ -48,14 +48,60 @@ def test_dos_niveles_en_orden_con_trazabilidad(session, base, people):
     assert rsvc.last_decision(req).action == "aprobar_general"
 
 
-def test_quien_aprueba_el_area_no_aprueba_el_general(session, base, people):
-    usvc.set_area_approver(session, people["area"], people["approver2"].id)  # gerente que además es aprobador
+def test_aprobador_de_area_que_es_el_general_aprueba_una_sola_vez(session, base, people):
+    """Pedido de Área Limpia (22-dic): en Financiera la aprobadora del área es también la general, así que aprueba una vez."""
+    usvc.set_area_approver(session, people["area"], people["approver"].id)
     req = _req(session, base, people)
-    rsvc.approve_requisition(session, req, user=people["approver2"])
-    with pytest.raises(ValidationError, match="otra persona"):
-        rsvc.approve_requisition(session, req, user=people["approver2"])
+    assert req.status == R.SUBMITTED  # el nivel del área no se salta: lo decide ella
+    assert not rsvc.can_decide(session, req, people["approver2"])  # otro general no entra antes que el área
+    line = req.lines[0]
+    rsvc.approve_requisition(session, req, "Con presupuesto", user=people["approver"], quantities={line.id: 4})
+    assert req.status == R.APPROVED and line.approved_quantity == 4
+    assert req.area_approved_by == req.general_approved_by == "aprobador"
+    assert req.area_approved_at and req.general_approved_at and req.decision_notes == "Con presupuesto"
+    assert [e.action for e in req.events] == ["crear", "radicar", "cantidad", "aprobar_area", "aprobar_general"]
+    assert [e.notes for e in req.events][3] == "Con presupuesto" and "dos niveles" in req.events[-1].notes
+    assert [ln.id for ln, _ in prc.purchasable_lines(session)] == [line.id]
+
+
+def test_en_las_demas_areas_van_los_dos_niveles_en_orden(session, base, people):
+    req = _req(session, base, people)
+    with pytest.raises(ValidationError, match="en aprobación del área"):  # la general no se adelanta
+        rsvc.approve_requisition(session, req, user=people["approver"])
+    rsvc.approve_requisition(session, req, user=people["manager"])
+    assert req.status == R.GENERAL and req.general_approved_by is None
+    with pytest.raises(ValidationError):  # el aprobador de área no decide el nivel general
+        rsvc.approve_requisition(session, req, user=people["manager"])
     rsvc.approve_requisition(session, req, user=people["approver"])
     assert req.status == R.APPROVED
+
+
+def test_pendiente_general_de_un_area_propia_no_queda_atascada(session, base, people):
+    """Aprobada por el área con la regla anterior, cuando se exigía otra persona: la general la puede terminar."""
+    usvc.set_area_approver(session, people["area"], people["approver"].id)
+    req = _req(session, base, people)
+    req.status, req.area_approved_by = int(R.GENERAL), "aprobador"
+    rsvc.approve_requisition(session, req, user=people["approver"])
+    assert req.status == R.APPROVED
+    # sin ser el aprobador del área (cambió), quien aprobó ese nivel no aprueba también el general
+    other = _req(session, base, people)
+    other.status, other.area_approved_by = int(R.GENERAL), "aprobador"
+    usvc.set_area_approver(session, people["area"], people["manager"].id)
+    with pytest.raises(ValidationError, match="otra persona"):
+        rsvc.approve_requisition(session, other, user=people["approver"])
+
+
+def test_aprobador_asignado_antes_del_rol_sigue_decidiendo(session, base, people):
+    people["area"].approver = people["requester"]  # asignación anterior a que existiera el rol
+    session.flush()
+    assert usvc.approvers_without_role(session) == [people["area"]]
+    req = _req(session, base, people, who="manager")
+    rsvc.approve_requisition(session, req, user=people["requester"])
+    assert req.status == R.GENERAL
+    usvc.update_user(session, people["requester"], role="aprobador_area", user=people["admin"])
+    assert usvc.approvers_without_role(session) == []
+    with pytest.raises(ValidationError, match="asigna otro aprobador"):  # no deja un área sin quien apruebe
+        usvc.update_user(session, people["requester"], role="solicitante", user=people["admin"])
 
 
 def test_gerente_que_solicita_omite_su_nivel(session, base, people):
@@ -125,17 +171,17 @@ def test_cerrada_solo_cuando_todo_lo_aprobado_esta_cubierto(session, base, peopl
     screw, motor = req.lines
     po1 = rsvc.create_order_from_requisition_lines(
         session, base["sup"].id, [dict(requisition_line_id=screw.id, supplier_part_id=base["sp_unit"].id)],
-        user=people["operator"])
+        user=people["buyer"])
     assert req.status == R.ORDERED and req_group(req.status) == "En compras"
     assert [ln.id for ln, _ in prc.purchasable_lines(session)] == [motor.id]
     po2 = rsvc.create_order_from_requisition_lines(session, base["sup"].id, [dict(requisition_line_id=motor.id)],
-                                                   user=people["operator"])
+                                                   user=people["buyer"])
     assert req.status == R.CLOSED and req_group(req.status) == "Cerrada"
     # una OC con varias requisiciones y una requisición con varias OC
     assert set(rsvc.purchase_orders_of(req)) == {po1, po2}
     from inventree_st.services import purchasing as posvc
 
-    posvc.cancel_order(session, po2, user=people["operator"])
+    posvc.cancel_order(session, po2, user=people["buyer"])
     assert req.status == R.ORDERED  # vuelve a Compras por lo que quedó sin pedir
 
 
@@ -160,11 +206,12 @@ def test_anular_con_motivo_y_permisos(session, base, people):
 
 def test_cambiar_el_gerente_mueve_las_pendientes(session, base, people):
     req = _req(session, base, people)
-    usvc.set_area_approver(session, people["area"], people["operator"].id, user=people["admin"])
+    usvc.set_area_approver(session, people["area"], people["approver"].id, user=people["admin"])
     assert rsvc.pending_for_approval(session, people["manager"]) == []
-    assert rsvc.pending_for_approval(session, people["operator"]) == [req]
-    with pytest.raises(ValidationError, match="Solo lectura"):
-        usvc.set_area_approver(session, people["area"], people["viewer"].id)
+    assert rsvc.pending_for_approval(session, people["approver"]) == [req]
+    for who in ("viewer", "operator", "buyer", "requester", "admin"):  # solo los dos perfiles de aprobador
+        with pytest.raises(ValidationError, match="rol Aprobador de área"):
+            usvc.set_area_approver(session, people["area"], people[who].id)
     veh = ccsvc.create_cost_center(session, "ABC123", "Volqueta", kind="vehiculo")
     with pytest.raises(ValidationError, match="no es un área"):
         usvc.set_area_approver(session, veh, people["manager"].id)

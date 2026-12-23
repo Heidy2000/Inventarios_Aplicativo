@@ -239,7 +239,7 @@ def test_requisition_fulfilled_by_exits(session, base, people):
     assert req.status == R.PARTIAL and rsvc.pending_by_line(session, req)[rl.id] == 3
     # lo pendiente se puede comprar: la OC se crea solo por las 3 unidades restantes (1 caja de 100)
     po = rsvc.create_order_from_requisition_lines(session, base["sup"].id, [dict(requisition_line_id=rl.id)],
-                                                  user=people["operator"])
+                                                  user=people["buyer"])
     # nada queda por comprar: se cierra para Compras, pero bodega sigue pudiendo entregar
     assert po.lines[0].quantity == 3 and req.status == R.CLOSED
     mv = msvc.register_exit(session, [dict(part_id=base["screw"].id, quantity=3, location_id=base["wh"].id)],

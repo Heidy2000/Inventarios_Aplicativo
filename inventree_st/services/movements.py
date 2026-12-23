@@ -73,7 +73,7 @@ def register_entry(session: Session, lines: list[dict], *, supplier_id: int | No
     location_id, batch, expiry_date, serials}``. `list_price` es por unidad de la parte, antes de descuento e IVA.
     `attachments` = [(tipo, nombre_archivo, bytes, content_type)], tipo ∈ orden_compra | factura | otro.
     """
-    require(user, "edit")
+    require(user, "stock")
     if not lines:
         raise ValidationError("Agregue al menos un artículo a la entrada.")
     _check_date(movement_date, "fecha del movimiento")
@@ -209,7 +209,7 @@ def register_exit(session: Session, lines: list[dict], *, received_by: str, deli
     costo y la OT se toman de la requisición. Sin requisición, el centro de costo es obligatorio.
     Nunca se permite sacar más de lo disponible.
     """
-    require(user, "edit")
+    require(user, "stock")
     if not lines:
         raise ValidationError("Agregue al menos un artículo a la salida.")
     received_by = require_text(received_by, "Recibe")

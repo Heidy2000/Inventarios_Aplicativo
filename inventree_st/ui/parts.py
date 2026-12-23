@@ -71,7 +71,7 @@ def render_parts():
     page_header("Partes", "Administrar")
     st.caption("Catálogo de productos, materias primas e insumos (equivale a «Parts» en InvenTree).")
 
-    if allowed("edit"):
+    if allowed("stock"):
         with st.expander("➕ Nueva parte"):
             data = _part_form("new_part")
             if data:
@@ -134,7 +134,7 @@ def _part_detail(part: Part):
         table(rows, key=f"phist_{part.id}", select=False)
 
     with tabs[3]:
-        if allowed("edit"):
+        if allowed("stock"):
             data = _part_form(f"edit_part_{part.id}", part)
             if data:
                 act(lambda s, u: psvc.update_part(s, s.get(Part, part.id), user=u, **data), "Parte actualizada.")
@@ -155,7 +155,7 @@ def render_categories():
             for c in cats]
     cid = table(rows, key="cat_table")
 
-    if not allowed("edit"):
+    if not allowed("stock"):
         return
     parents = _category_options(none_label="— Raíz —")
     if cid:

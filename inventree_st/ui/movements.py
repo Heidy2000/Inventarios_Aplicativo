@@ -20,7 +20,7 @@ from ..services import warehouses as whsvc
 from ..status import DELIVERABLE_REQ_CODES, ENTRY_TYPES, EXIT_TYPES, MovementType, PurchaseOrderStatus
 from ..status import RequisitionStatus as R
 from .common import (
-    act, current_user, db, export_buttons, guard, money, origin_options, part_card, part_search, pick_cost_center,
+    act, allowed, current_user, db, export_buttons, guard, money, origin_options, part_card, part_search, pick_cost_center,
     pick_location, q, show_df, table,
 )
 from .theme import form_section, page_header
@@ -175,7 +175,7 @@ def render_entries():
     with tabs[1]:
         _recent([int(t) for t in ENTRY_TYPES], "ent_hist")
     with tabs[0]:
-        if not guard("edit", "Tu rol no permite registrar entradas."):
+        if not guard("stock", "Tu rol no permite registrar entradas."):
             return
         _last_registered("ent_last")
         form_section("Información inicial de la entrada")
@@ -350,7 +350,7 @@ def render_exits():
     with tabs[1]:
         _recent([int(t) for t in EXIT_TYPES], "sal_hist")
     with tabs[0]:
-        if not guard("edit", "Tu rol no permite registrar salidas."):
+        if not guard("stock", "Tu rol no permite registrar salidas."):
             return
         _last_registered("sal_last")
         form_section("Información inicial de la salida")
@@ -516,7 +516,7 @@ def render_bulk():
     page_header("Carga masiva", "Importar desde Excel o CSV")
     st.caption("Carga desde Excel o CSV artículos, categorías, ubicaciones, proveedores y existencias. Antes de "
                "aplicar verás una vista previa con los registros nuevos, las actualizaciones y los errores.")
-    if not guard("edit", "Tu rol no permite cargas masivas."):
+    if not guard("stock", "Tu rol no permite cargas masivas."):
         return
     t1, t2 = st.tabs(["Catálogo y datos maestros", "Solo existencias"])
     with t1:
@@ -527,11 +527,14 @@ def render_bulk():
 
 def _render_masterdata():
     opts = {"libro": "Libro completo (un Excel con varias hojas)",
-            **{e: md.ENTITIES[e]["label"] for e in md.ORDER}}
+            **{e: md.ENTITIES[e]["label"] for e in md.ORDER if allowed(md.entity_perm(e))}}
     what = st.selectbox("¿Qué vas a cargar?", list(opts), format_func=opts.get, key="md_what")
     st.caption("Cada fila se identifica por su clave (ruta, nombre, código o proveedor + SKU): si ya existe se "
                "actualiza, si no se crea. Las celdas vacías no cambian lo existente. El libro se procesa en orden: "
                "ubicaciones → categorías → empresas → artículos → partes de proveedor → existencias.")
+    if not allowed("purchase"):
+        st.caption("Las empresas (proveedores) y sus referencias las carga el perfil de Compras: el libro no debe traer "
+                   "esas hojas.")
     masterdata_importer(None if what == "libro" else what, "md")
 
 
