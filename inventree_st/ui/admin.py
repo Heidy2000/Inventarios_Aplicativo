@@ -6,6 +6,7 @@ from sqlalchemy import select
 from ..models import CostCenter, User
 from ..seed import DEMO_PASSWORD, DEMO_USERS, has_data, load_demo_data
 from ..services import costcenters as ccsvc
+from ..services import initial_load
 from ..services import users as usvc
 from ..services.common import ValidationError
 from ..status import Role
@@ -211,6 +212,20 @@ def render_admin():
             st.warning("Se está usando SQLite local. En Streamlit Community Cloud el disco es efímero: los datos se "
                        "pierden al reiniciar o redesplegar la app. Configura `[database] url` en los secrets "
                        "con una base Postgres (Neon o Supabase) para conservarlos.")
+        if initial_load.is_available(s):
+            with st.container(border=True):
+                st.markdown("**Datos iniciales de Área Limpia**")
+                st.caption("Artículos, categorías, proveedores, empresas propias, bodegas, centros de costo y "
+                           "existencias de AL al 30-nov-2026. Se carga una sola vez, con el kardex vacío. Lo que ya "
+                           "exista se conserva y los usuarios no cambian. Tarda cerca de un minuto: no cierres la "
+                           "página.")
+                sqlite = source.startswith("SQLite")
+                sure = not sqlite or st.checkbox("Entiendo que con SQLite estos datos se pueden perder")
+                if st.button("Cargar datos iniciales", type="primary", disabled=not sure):
+                    with st.spinner("Cargando los datos iniciales…"):
+                        act(lambda s, u: initial_load.load_package(s, initial_load.PACKAGE.read_bytes(), user=u),
+                            lambda r: f"Datos iniciales cargados: {r['part'][0]} artículos nuevos y "
+                                      f"{r['stock_item'][0]} existencias.")
         if has_data(s):
             st.info("La base ya tiene datos; los datos de ejemplo solo se cargan en una base vacía.")
         else:

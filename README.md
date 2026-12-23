@@ -278,6 +278,13 @@ Recomendaciones:
 - La URL de la app depende del nombre del repositorio. Si algún día se renombra el repositorio en GitHub, hay que
   volver a vincular la app en Streamlit Cloud.
 
+### Datos iniciales
+
+`datos_iniciales/paquete.json.gz` trae artículos, categorías, proveedores, bodegas, centros de costo y las existencias de
+AL al 30-nov-2026. Un administrador lo carga una sola vez en **Config → Administración → Datos → Cargar datos iniciales**,
+mientras el kardex esté vacío. El repositorio es público: el paquete no lleva usuarios, los contactos de proveedores son
+ficticios y no incluye el número de identificación de personas. Se regenera con `python scripts/exportar_paquete.py`.
+
 ## Pruebas
 
 ```bash
