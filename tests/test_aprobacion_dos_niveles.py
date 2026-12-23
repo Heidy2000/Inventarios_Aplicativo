@@ -10,7 +10,7 @@ from inventree_st.services import costcenters as ccsvc
 from inventree_st.services import procurement as prc
 from inventree_st.services import requisitions as rsvc
 from inventree_st.services import users as usvc
-from inventree_st.services.common import ValidationError
+from inventree_st.services.common import PermissionDenied, ValidationError
 from inventree_st.services.purchasing import PURCHASE_TYPES
 from inventree_st.status import RequisitionStatus as R
 from inventree_st.status import Role, req_group
@@ -115,8 +115,12 @@ def test_gerente_que_solicita_omite_su_nivel(session, base, people):
     assert req.status == R.APPROVED
 
 
-def test_aprobador_general_no_decide_lo_suyo(session, base, people):
-    req = _req(session, base, people, who="approver")
+def test_aprobador_general_no_crea_requisiciones(session, base, people):
+    """Decisión de Área Limpia (22-dic): nadie podría aprobar las suyas, así que ese rol solo consulta y decide."""
+    with pytest.raises(PermissionDenied):
+        _req(session, base, people, who="approver")
+    req = _req(session, base, people)  # una creada por él antes de la regla: sigue sin poder decidirla
+    req.requested_by = "aprobador"
     rsvc.approve_requisition(session, req, user=people["manager"])
     with pytest.raises(ValidationError, match="propia"):
         rsvc.approve_requisition(session, req, user=people["approver"])

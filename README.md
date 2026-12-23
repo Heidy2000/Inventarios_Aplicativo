@@ -118,7 +118,7 @@ inicial está en `scripts/empresas_bodegas.py`.
 
 Aprobación en **dos niveles, en orden** (confirmado por Área Limpia el 14-dic-2026):
 
-1. Un usuario con rol *Solicitante*, *Aprobador* (de área o general) o *Administrador* crea la requisición (**Creada**). El **área** es la de su usuario
+1. Un usuario con rol *Solicitante*, *Aprobador de área* o *Administrador* crea la requisición (**Creada**). El **área** es la de su usuario
    (no se elige); el gasto se carga al **centro de costo** o placa, que sí se elige. Tipo de compra obligatorio:
    Especializada, Estratégica, Urgente u Otros. Consecutivo único REQ-0001…
 2. La **envía a aprobación**. Pasa a **En aprobación del área**: la decide el **aprobador asignado al área**
@@ -154,7 +154,7 @@ el menú tampoco se abre escribiendo su dirección, y cada operación se vuelve 
 | Rol | Inicio | Requisiciones | Aprobaciones | Compras | Almacén | Reportes | Administrar |
 |---|---|---|---|---|---|---|---|
 | Administrador | ✔ | Todas | Solo vigila: devuelve o anula atascadas, no aprueba | Registra | Registra | Todos | ✔ |
-| Aprobador general | ✔ | Las que le corresponden | Nivel general (y el del área que tenga asignada) | Consulta | Consulta | Todos | |
+| Aprobador general | ✔ | Consulta las que le corresponden; no crea | Nivel general (y el del área que tenga asignada) | Consulta | Consulta | Todos | |
 | Aprobador de área | ✔ | Las suyas y las de su área | Nivel del área que tenga asignada | | | Solo de requisiciones | |
 | Compras | | | | Registra | | | |
 | Operador de inventario | | | | | Registra | | |
@@ -170,9 +170,8 @@ el menú tampoco se abre escribiendo su dirección, y cada operación se vuelve 
   que existiera el rol siguen aprobando y la pantalla avisa para que se les cambie.
 - **Aprobador general**: decide el segundo nivel. Ni el administrador lo reemplaza (16-dic-2026). Si es también el
   aprobador de un área, su aprobación cubre los dos niveles. Aprueba y consulta, pero no registra órdenes, entradas ni
-  salidas.
-- Nadie decide su propia requisición: con un solo aprobador general activo, las que él mismo cree no las puede aprobar
-  nadie. Conviene tener dos.
+  salidas. Tampoco crea requisiciones, porque nadie decide las suyas: las de su área las crea otra persona. Las que
+  haya creado antes las aprueba otro aprobador general, o se anulan y se crean con otro usuario.
 - Todo usuario activo debe tener área: no se crea ni se modifica un usuario sin ella, y uno sin área (por ejemplo, el
   primer administrador) no puede crear requisiciones hasta que se le asigne.
 

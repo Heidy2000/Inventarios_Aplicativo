@@ -17,7 +17,7 @@ from .common import PERMISSIONS, can
 PAGE_PERMS: dict[str, str] = {
     "inicio": "home", "reportes": "reports", "cuenta": "view", "cerrar-sesion": "view",
     # requisiciones: cada uno ve solo las que le corresponden (visible_requisitions_filter)
-    "requisiciones": "request", "requisiciones-servicios": "request",
+    "requisiciones": "request_view", "requisiciones-servicios": "request_view",
     "aprobaciones": "approve_area",  # o ser aprobador de un área, o administrador (ver page_allowed)
     # módulos: abrirlos exige "…_view"; registrar en ellos, "purchase" o "stock" (lo valida cada servicio)
     "compras": "purchase_view", "empresas": "purchase_view",
@@ -62,7 +62,7 @@ def role_matrix() -> list[dict[str, str]]:
     return [{
         "Rol": Role.LABELS[r],
         "Inicio": "✔" if has(r, "home") else "",
-        "Requisiciones": "Crea y consulta" if has(r, "request") else "",
+        "Requisiciones": "Crea y consulta" if has(r, "request") else "Consulta" if has(r, "request_view") else "",
         "Aprobaciones": ("General" if has(r, "approve") else "Su área" if has(r, "approve_area")
                          else "Devuelve o anula" if has(r, "admin") else ""),
         "Compras": module(r, "purchase_view", "purchase"),

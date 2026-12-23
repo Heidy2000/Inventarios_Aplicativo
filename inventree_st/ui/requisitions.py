@@ -463,9 +463,9 @@ def render_approvals():
                    "Config → Administración → Áreas y aprobadores.")
     if is_admin:
         general = rsvc.general_approvers(s)
-        if len(general) < 2:
-            st.warning(f"Hay {len(general)} usuario(s) activo(s) con rol Aprobador general. Se necesitan al menos 2: "
-                       "nadie decide su propia requisición y el administrador no aprueba. Asígnalos en "
+        if not general:
+            st.warning("No hay ningún usuario activo con rol Aprobador general: las requisiciones quedarán detenidas en "
+                       "ese nivel, porque el administrador no aprueba. Asígnalo en "
                        "Configuración → Administración → Usuarios.")
         stuck = [r for r in rsvc.pending_for_approval(s) if r.status == R.SUBMITTED and rsvc.area_approver(s, r) is None]
         if stuck:

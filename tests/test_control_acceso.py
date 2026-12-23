@@ -62,6 +62,7 @@ def test_tabla_de_permisos_sale_de_las_reglas():
     buyer, operator = rows["Compras"], rows["Operador de inventario"]
     assert (buyer["Compras"], buyer["Almacén"], buyer["Reportes"]) == ("Registra", "", "")
     assert (operator["Compras"], operator["Almacén"], operator["Requisiciones"]) == ("", "Registra", "")
+    assert rows["Aprobador general"]["Requisiciones"] == "Consulta"  # no crea
     assert rows["Aprobador general"]["Compras"] == "Consulta"  # la tabla anterior decía que registraba
 
 

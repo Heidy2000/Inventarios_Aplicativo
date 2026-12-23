@@ -24,12 +24,15 @@ class PermissionDenied(ValidationError):
 # Control de acceso por rol (revisado con Área Limpia el 22-dic-2026: cada perfil abre solo su módulo). Cada permiso es
 # una capacidad; los menús (services/access.PAGE_PERMS) y los servicios usan los mismos nombres, así que ocultar una
 # opción y rechazar la operación salen de esta misma tabla.
-_REQUESTERS = {Role.ADMIN, Role.APPROVER, Role.AREA_APPROVER, Role.REQUESTER}
+_REQUESTERS = {Role.ADMIN, Role.AREA_APPROVER, Role.REQUESTER}
+_REQUISITIONS = _REQUESTERS | {Role.APPROVER}
 PERMISSIONS: dict[str, set[str]] = {
     "view": set(Role.ALL),  # Mi cuenta y cerrar sesión
-    "home": _REQUESTERS,  # Inicio; Compras, Operador y Lectura entran directo a su módulo
-    "request": _REQUESTERS,  # módulo Requisiciones: crear y seguir las que le corresponden
-    "reports": _REQUESTERS | {Role.VIEWER},  # qué reportes ve cada uno depende de "inventory"
+    "home": _REQUISITIONS,  # Inicio; Compras, Operador y Lectura entran directo a su módulo
+    "request_view": _REQUISITIONS,  # abrir Requisiciones y seguir las que le corresponden
+    # crear y enviar. El Aprobador general no crea: nadie podría aprobar las suyas (Área Limpia, 22-dic-2026)
+    "request": _REQUESTERS,
+    "reports": _REQUISITIONS | {Role.VIEWER},  # qué reportes ve cada uno depende de "inventory"
     # ver datos de inventario y costos dentro de los módulos que el rol abre
     "inventory": {Role.ADMIN, Role.APPROVER, Role.BUYER, Role.OPERATOR, Role.VIEWER},
     "purchase_view": {Role.ADMIN, Role.APPROVER, Role.BUYER},  # abrir Compras
