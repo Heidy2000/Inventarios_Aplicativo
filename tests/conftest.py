@@ -73,9 +73,9 @@ def people(session):
     area = ccsvc.create_cost_center(session, "AREA-PRUEBA", "Área de pruebas", "area")
     mk = lambda name, role: usvc.create_user(session, name, "clave-segura", role, area_id=area.id)  # noqa: E731
     p = dict(admin=mk("admin", Role.ADMIN), approver=mk("aprobador", Role.APPROVER),
-             approver2=mk("aprobador2", Role.APPROVER), operator=mk("operador", Role.OPERATOR),
+             approver2=mk("aprobador2", Role.APPROVER), operator=mk("operador", Role.OPERATOR), buyer=mk("compras", Role.BUYER),
              requester=mk("solicitante", Role.REQUESTER), viewer=mk("lector", Role.VIEWER),
-             manager=mk("gerente", Role.REQUESTER))
+             manager=mk("gerente", Role.AREA_APPROVER))
     usvc.set_area_approver(session, area, p["manager"].id)
     p["area"] = area
     return p

@@ -8,7 +8,8 @@ from ..seed import DEMO_PASSWORD, DEMO_USERS, has_data, load_demo_data
 from ..services import costcenters as ccsvc
 from ..services import initial_load
 from ..services import users as usvc
-from ..services.common import ValidationError
+from ..services.access import role_matrix
+from ..services.common import PERMISSIONS, ValidationError
 from ..status import Role
 from .common import PAGES, act, current_user, db, role_label, table
 from .theme import page_header
@@ -106,7 +107,7 @@ def logout():
     for key in list(st.session_state):
         if key != "_db":  # la sesión de BD de esta ejecución la cierra app.py
             del st.session_state[key]
-    home = PAGES.get("inicio")
+    home = next((p for p in PAGES.values() if p.url_path == ""), None)  # Streamlit deja vacía la ruta por defecto
     if home is not None:
         st.switch_page(home)
     st.rerun()
@@ -187,16 +188,11 @@ def render_admin():
                     act(lambda s, u: usvc.create_user(s, username, pw, role, full, user=u, area_id=area_id or None,
                                                       job_title=title), "Usuario creado.")
         st.markdown("**Permisos por rol**")
-        st.table({"Rol": [role_label(r) for r in Role.ALL],
-                  "Consultar": ["✔"] * 5,
-                  "Crear requisiciones": ["✔", "✔", "✔", "✔", ""],
-                  "Operar inventario y compras": ["✔", "✔", "✔", "", ""],
-                  "Aprobación general (2.º nivel)": ["✔", "✔", "", "", ""],
-                  "Registrar entradas, salidas y cargas masivas": ["✔", "✔", "✔", "", ""],
-                  "Consultar reportes": ["✔", "✔", "✔", "", "✔"],
-                  "Administrar usuarios": ["✔", "", "", "", ""]})
-        st.caption("La aprobación del área (1.er nivel) no depende del rol: la hace el usuario asignado como aprobador "
-                   "del área (cualquier rol excepto Solo lectura).")
+        matrix = role_matrix()
+        st.table({k: [row[k] for row in matrix] for k in matrix[0]})
+        st.caption("Una casilla vacía significa que el rol no ve ese módulo. El Aprobador de área solo decide las áreas que "
+                   "se le asignen en «Áreas y aprobadores». Si el aprobador de un área es también Aprobador general, su "
+                   "aprobación cubre los dos niveles.")
 
     with tabs[1]:
         _areas_tab(s)
@@ -304,12 +300,19 @@ def _areas_tab(s):
                   "Aprobador del área": a.approver.display if a.approver else "⚠ sin asignar",
                   "Usuarios": members.get(a.id, 0), "Activa": "Sí" if a.active else "No"} for a in rows],
                 key="areas_table")
+    old = usvc.approvers_without_role(s)
+    if old:
+        st.warning("Estos aprobadores conservan un rol anterior: "
+                   + "; ".join(f"{a.approver.display} ({role_label(a.approver.role)}), {a.name}" for a in old)
+                   + ". Siguen aprobando, pero cámbiales el rol a Aprobador de área en la pestaña «Usuarios».")
     st.caption("Elige un área para asignar o cambiar su aprobador. Las requisiciones de un área sin aprobador no "
                "se pueden enviar a aprobación.")
     if not aid:
         return
     area = s.get(CostCenter, aid)
     opts = _approver_candidates(s)
+    if area.approver_id and area.approver_id not in opts:  # no perderlo al guardar: su rol o estado ya no corresponde
+        opts[area.approver_id] = f"{area.approver.display} (revisar rol o estado)"
     ids = list(opts)
     with st.form(f"area_approver_{aid}"):
         st.markdown(f"**{area.label}**")
@@ -321,7 +324,8 @@ def _areas_tab(s):
 
 
 def _approver_candidates(s) -> dict[int, str]:
-    rows = s.scalars(select(User).where(User.active, User.role != Role.VIEWER).order_by(User.username)).all()
+    rows = s.scalars(select(User).where(User.active, User.role.in_(PERMISSIONS["approve_area"]))
+                     .order_by(User.username)).all()
     return {0: "— Sin aprobador —", **{u.id: f"{u.display} ({u.username} · {role_label(u.role)})" for u in rows}}
 
 

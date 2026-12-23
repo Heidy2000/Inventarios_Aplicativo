@@ -122,7 +122,7 @@ def _transfer_list():
     st.caption("Traslada existencias de una bodega propia a otra. El documento se graba en estado Creado, se "
                "agregan los artículos y al procesarlo se mueven las existencias (movimiento TRA-… en el kardex). "
                "El costo viaja con la mercancía: el valor del inventario no cambia.")
-    if allowed("edit") and st.button("Nuevo traslado", type="primary", key="tb_new", icon=":material/add:"):
+    if allowed("stock") and st.button("Nuevo traslado", type="primary", key="tb_new", icon=":material/add:"):
         st.session_state[TR_KEY] = "new"
         st.rerun()
     docs = tsvc.list_transfers(db())
@@ -140,7 +140,7 @@ def _transfer_list():
 
 
 def _transfer_form(tr: WarehouseTransfer | None):
-    editable = allowed("edit") and (tr is None or tr.status == W.CREATED)
+    editable = allowed("stock") and (tr is None or tr.status == W.CREATED)
     key = f"tb_{tr.id if tr else 'new'}"
     _doc_bar("Id traslado", tr)
     own = _own_warehouses()
@@ -254,7 +254,7 @@ def _return_list():
     st.caption("Registra lo que vuelve a la bodega de una salida ya entregada. Se elige la salida (SAL-…), se indica "
                "cuánto vuelve de cada artículo y a qué bodega; al procesarla reingresa a existencias al costo con que "
                "salió (movimiento DEV-…) y descuenta el consumo del centro de costo de la salida.")
-    if allowed("edit") and st.button("Nueva devolución", type="primary", key="dv_new", icon=":material/add:"):
+    if allowed("stock") and st.button("Nueva devolución", type="primary", key="dv_new", icon=":material/add:"):
         st.session_state[DV_KEY] = "new"
         st.rerun()
     docs = dsvc.list_returns(db())
@@ -281,7 +281,7 @@ def _exit_label(mv: StockMovement) -> str:
 
 def _return_form(ret: WarehouseReturn | None):
     s = db()
-    editable = allowed("edit") and (ret is None or ret.status == W.CREATED)
+    editable = allowed("stock") and (ret is None or ret.status == W.CREATED)
     key = f"dv_{ret.id if ret else 'new'}"
     _doc_bar("Id devolución", ret)
     c = st.columns(4)

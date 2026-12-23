@@ -47,7 +47,7 @@ def test_service_flow_to_order_and_receipt(session, base, people, svc):
                            received_by="Ana", requisition_id=req.id)
     os_ = rsvc.create_order_from_requisition_lines(
         session, svc["sp"].supplier_id, [dict(requisition_line_id=req.lines[0].id, supplier_part_id=svc["sp"].id)],
-        user=people["operator"])
+        user=people["buyer"])
     assert os_.order_type == "servicio" and os_.reference.startswith("OS-")
     # una orden de servicio no admite elementos, ni una de compra servicios
     with pytest.raises(ValidationError, match="orden de compra"):
@@ -61,12 +61,12 @@ def test_service_flow_to_order_and_receipt(session, base, people, svc):
         posvc.add_line(session, os_, svc["sp"], 1, requisition_line_id=req.lines[0].id)
     posvc.place_order(session, os_)
     line = os_.lines[0]
-    rec = posvc.receive_service(session, line, 1, received_by="Jefe de taller", user=people["operator"])
+    rec = posvc.receive_service(session, line, 1, received_by="Jefe de taller", user=people["buyer"])
     assert rec.cost_center_id == veh.id and line.received == 1 and os_.status == PurchaseOrderStatus.PLACED
     with pytest.raises(ValidationError, match="pendientes"):
-        posvc.receive_service(session, line, 5, received_by="Jefe de taller", user=people["operator"])
+        posvc.receive_service(session, line, 5, received_by="Jefe de taller", user=people["buyer"])
     posvc.receive_service(session, line, 1, received_by="Jefe de taller", received_on=date.today(),
-                          user=people["operator"])
+                          user=people["buyer"])
     assert os_.status == PurchaseOrderStatus.COMPLETE and req.status == RequisitionStatus.FULFILLED
     # toda orden de servicio sale de una requisición aprobada
     os2 = posvc.create_purchase_order(session, base["sup"], order_type="servicio")
@@ -82,6 +82,6 @@ def test_service_receipts_report(session, base, people, svc):
                         requisition_line_id=req_line(session, svc["part"], 2))
     ln.requisition_line.requisition.cost_center_id = base["cc"].id  # el costo va al centro de la requisición
     posvc.place_order(session, os_)
-    posvc.receive_service(session, ln, 2, received_by="Ana", user=people["operator"])
+    posvc.receive_service(session, ln, 2, received_by="Ana", user=people["buyer"])
     df = rep.service_receipts(session, date.today(), date.today())
     assert len(df) == 1 and df.loc[0, "Valor antes de IVA"] == 160000 and df.loc[0, "Centro de costo"] == "DB010600"

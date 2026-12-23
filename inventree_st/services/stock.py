@@ -59,7 +59,7 @@ def create_location(session: Session, name: str, parent_id: int | None = None, d
                     structural: bool = False, external: bool = False, user: User | None = None, *,
                     is_warehouse: bool = False, consignment_supplier_id: int | None = None,
                     owner_company_id: int | None = None) -> StockLocation:
-    require(user, "edit")
+    require(user, "stock")
     name = require_text(name, "Nombre")
     check_tree_parent(session, StockLocation, None, parent_id, "La ubicación")
     check_unique_sibling(session, StockLocation, name, parent_id, None, "una ubicación")
@@ -74,7 +74,7 @@ def create_location(session: Session, name: str, parent_id: int | None = None, d
 
 
 def update_location(session: Session, loc: StockLocation, user: User | None = None, **fields) -> StockLocation:
-    require(user, "edit")
+    require(user, "stock")
     name = require_text(fields.get("name", loc.name), "Nombre")
     parent_id = fields.get("parent_id", loc.parent_id)
     check_tree_parent(session, StockLocation, loc.id, parent_id, "La ubicación")
@@ -153,7 +153,7 @@ def create_stock(session: Session, part: Part, quantity, location_id: int | None
     del renglón (devoluciones: lo que vuelve vale lo que salió); solo sin seriales.
     """
     if not _skip_perm:
-        require(user, "edit")
+        require(user, "stock")
     if part.virtual:
         raise ValidationError("Las partes virtuales no manejan existencias.")
     if not part.active:
@@ -210,7 +210,7 @@ def _require_located(item: StockItem) -> None:
 
 def add_stock(session: Session, item: StockItem, quantity, notes: str = "", user: User | None = None,
               movement: StockMovement | None = None, unit_cost=None) -> StockItem:
-    require(user, "edit")
+    require(user, "stock")
     lock(session, parts=[item.part_id])  # saldo actualizado y sin cambios simultáneos
     _require_located(item)
     qty = positive(quantity)
@@ -231,7 +231,7 @@ def remove_stock(session: Session, item: StockItem, quantity, notes: str = "", u
                  code: StockHistoryCode = StockHistoryCode.STOCK_REMOVE, _skip_perm: bool = False,
                  movement: StockMovement | None = None, requisition_line_id: int | None = None) -> StockItem:
     if not _skip_perm:
-        require(user, "edit")
+        require(user, "stock")
     lock(session, parts=[item.part_id])  # saldo actualizado y sin cambios simultáneos
     _require_located(item)
     qty = positive(quantity)
@@ -251,7 +251,7 @@ def remove_stock(session: Session, item: StockItem, quantity, notes: str = "", u
 def count_stock(session: Session, item: StockItem, count, notes: str = "", user: User | None = None,
                 movement: StockMovement | None = None) -> StockItem:
     """Conteo físico (stocktake): fija la cantidad al valor contado y registra la diferencia como ajuste."""
-    require(user, "edit")
+    require(user, "stock")
     lock(session, parts=[item.part_id])  # saldo actualizado y sin cambios simultáneos
     _require_located(item)
     qty = non_negative(count, "cantidad contada")
@@ -274,7 +274,7 @@ def split_stock(session: Session, item: StockItem, quantity, notes: str = "", us
                 _skip_perm: bool = False) -> StockItem:
     """Separa una cantidad en un ítem nuevo (hijo) que conserva parte, lote, origen y precio."""
     if not _skip_perm:
-        require(user, "edit")
+        require(user, "stock")
     lock(session, parts=[item.part_id])  # saldo actualizado y sin cambios simultáneos
     qty = positive(quantity)
     if item.serial:
@@ -305,7 +305,7 @@ def move_stock(session: Session, item: StockItem, location_id: int, quantity=Non
 
     Con `movement` el renglón se agrega a ese documento TRA-… (un traslado entre bodegas con varios artículos).
     """
-    require(user, "edit")
+    require(user, "stock")
     lock(session, parts=[item.part_id])  # saldo actualizado y sin cambios simultáneos
     loc = _check_location(session, location_id)
     if location_id == item.location_id:
@@ -337,7 +337,7 @@ def move_stock(session: Session, item: StockItem, location_id: int, quantity=Non
 
 
 def change_status(session: Session, item: StockItem, status: int, notes: str = "", user: User | None = None):
-    require(user, "edit")
+    require(user, "stock")
     lock(session, parts=[item.part_id])  # saldo actualizado y sin cambios simultáneos
     _check_status(status)
     if int(status) == item.status:
@@ -352,7 +352,7 @@ def change_status(session: Session, item: StockItem, status: int, notes: str = "
 def serialize_stock(session: Session, item: StockItem, serials: list[str] | str, notes: str = "",
                     user: User | None = None) -> list[StockItem]:
     """Convierte N unidades de un ítem no serializado en N ítems con serial (serializeStock)."""
-    require(user, "edit")
+    require(user, "stock")
     lock(session, parts=[item.part_id])  # saldo actualizado y sin cambios simultáneos
     part = item.part
     if not part.trackable:

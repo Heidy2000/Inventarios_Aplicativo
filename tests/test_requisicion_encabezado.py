@@ -41,7 +41,7 @@ def test_save_header_creates_draft_and_validates(session, base, people):
     rsvc.save_requisition_header(session, req, **_header(base, purchase_type="otros"), user=u)
     assert req.purchase_type == "otros" and req.cost_center_id == base["cc"].id
     with pytest.raises(ValidationError, match="Solo quien"):
-        rsvc.save_requisition_header(session, req, **_header(base), user=people["operator"])
+        rsvc.save_requisition_header(session, req, **_header(base), user=people["manager"])
 
 
 def test_recommended_supplier_and_purchase_type_reach_order(session, base, people):
@@ -56,7 +56,7 @@ def test_recommended_supplier_and_purchase_type_reach_order(session, base, peopl
     approve_both(session, req, people)
     po = rsvc.create_order_from_requisition_lines(
         session, base["sup"].id, [dict(requisition_line_id=line.id, supplier_part_id=line.supplier_part_id)],
-        user=people["operator"])
+        user=people["buyer"])
     assert po.purchase_type == "urgente"
     assert po.lines[0].supplier_part_id == base["sp_unit"].id
 

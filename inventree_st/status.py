@@ -202,16 +202,20 @@ class Role:
 
     ADMIN = "admin"
     APPROVER = "aprobador"
+    AREA_APPROVER = "aprobador_area"
+    BUYER = "compras"
     OPERATOR = "operador"
     REQUESTER = "solicitante"
     VIEWER = "lector"
 
     LABELS = {
         ADMIN: "Administrador",
-        APPROVER: "Aprobador general",  # decide el segundo nivel; el de área es una asignación por área
-        OPERATOR: "Operador de inventario y compras",
+        APPROVER: "Aprobador general",  # decide el segundo nivel (y el primero, si además tiene un área asignada)
+        AREA_APPROVER: "Aprobador de área",  # decide el primer nivel de las áreas que se le asignen
+        BUYER: "Compras",
+        OPERATOR: "Operador de inventario",  # antes también compras; se separó el 22-dic-2026
         REQUESTER: "Solicitante (solo requisiciones)",
-        VIEWER: "Solo lectura",
+        VIEWER: "Solo lectura (reportes)",
     }
     ALL = list(LABELS)
 

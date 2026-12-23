@@ -28,7 +28,7 @@ def render_settlements():
     with tabs[1]:
         _history()
     with tabs[0]:
-        if not guard("edit", "Tu rol no permite legalizar consignaciones."):
+        if not guard("stock", "Tu rol no permite legalizar consignaciones."):
             return
         sups = cons.consignment_suppliers(s)
         if not sups:

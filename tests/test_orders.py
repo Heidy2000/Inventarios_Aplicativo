@@ -91,7 +91,7 @@ def test_requisition_full_flow(session, base, people):
     po = rsvc.create_order_from_requisition_lines(
         session, base["sup"].id, [dict(requisition_line_id=ln.id, supplier_part_id=sp)
                                   for ln, sp in zip(r.lines, (base["sp"].id, base["sp_motor"].id))],
-        destination_id=base["a"].id, user=people["operator"])
+        destination_id=base["a"].id, user=people["buyer"])
     assert r.status == RequisitionStatus.CLOSED
     lines = {ln.supplier_part_id: ln for ln in po.lines}
     assert lines[base["sp"].id].quantity == 3  # 250 und → 3 cajas x100 (hacia arriba)

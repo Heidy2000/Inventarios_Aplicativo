@@ -48,7 +48,7 @@ def check_unique_sibling(session: Session, model, name: str, parent_id: int | No
 def create_category(session: Session, name: str, parent_id: int | None = None, description: str = "",
                     structural: bool = False, default_location_id: int | None = None,
                     user: User | None = None) -> PartCategory:
-    require(user, "edit")
+    require(user, "stock")
     name = require_text(name, "Nombre")
     check_tree_parent(session, PartCategory, None, parent_id, "La categoría")
     check_unique_sibling(session, PartCategory, name, parent_id, None, "una categoría")
@@ -60,7 +60,7 @@ def create_category(session: Session, name: str, parent_id: int | None = None, d
 
 
 def update_category(session: Session, cat: PartCategory, user: User | None = None, **fields) -> PartCategory:
-    require(user, "edit")
+    require(user, "stock")
     name = require_text(fields.get("name", cat.name), "Nombre")
     parent_id = fields.get("parent_id", cat.parent_id)
     check_tree_parent(session, PartCategory, cat.id, parent_id, "La categoría")
@@ -79,7 +79,7 @@ def update_category(session: Session, cat: PartCategory, user: User | None = Non
 
 def delete_category(session: Session, cat: PartCategory, user: User | None = None) -> None:
     """Como en InvenTree, las partes y subcategorías pasan a la categoría padre."""
-    require(user, "edit")
+    require(user, "stock")
     for p in session.scalars(select(Part).where(Part.category_id == cat.id)):
         p.category_id = cat.parent_id
     for c in session.scalars(select(PartCategory).where(PartCategory.parent_id == cat.id)):
@@ -137,7 +137,7 @@ def _validate_part(session: Session, data: dict, part_id: int | None) -> dict:
 
 
 def create_part(session: Session, user: User | None = None, **data) -> Part:
-    require(user, "edit")
+    require(user, "stock")
     data = {k: v for k, v in data.items() if k in PART_FIELDS}
     data = _validate_part(session, data, None)
     if not data.get("default_location_id") and data.get("category_id"):
@@ -149,7 +149,7 @@ def create_part(session: Session, user: User | None = None, **data) -> Part:
 
 
 def update_part(session: Session, part: Part, user: User | None = None, **changes) -> Part:
-    require(user, "edit")
+    require(user, "stock")
     data = {k: getattr(part, k) for k in PART_FIELDS}
     data.update({k: v for k, v in changes.items() if k in PART_FIELDS})
     data = _validate_part(session, data, part.id)

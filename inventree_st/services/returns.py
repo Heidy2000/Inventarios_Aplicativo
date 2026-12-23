@@ -145,7 +145,7 @@ def create_return(session: Session, *, exit_movement_id: int | None, return_type
                   date: datetime | None = None, agency: str = "", notes: str = "",
                   user: User | None = None) -> WarehouseReturn:
     """Crea la devolución con un renglón por artículo de la salida, en cantidad 0 y destino = bodega de origen."""
-    require(user, "edit")
+    require(user, "stock")
     mv = _exit(session, exit_movement_id)
     summary = exit_summary(session, mv)
     done = returned(session, mv)
@@ -165,7 +165,7 @@ def update_return(session: Session, ret: WarehouseReturn, *, return_type: str, d
                   agency: str = "", notes: str = "", lines: dict[int, tuple] | None = None,
                   user: User | None = None) -> WarehouseReturn:
     """Actualiza encabezado y renglones. `lines` = {id del renglón: (cantidad a devolver, id de la bodega destino)}."""
-    require(user, "edit")
+    require(user, "stock")
     lock(session, rows=[ret])
     _editable(ret)
     rtype = _check_type(return_type)
@@ -191,7 +191,7 @@ def update_return(session: Session, ret: WarehouseReturn, *, return_type: str, d
 
 def process_return(session: Session, ret: WarehouseReturn, user: User | None = None) -> WarehouseReturn:
     """Reingresa lo devuelto a existencias y escribe el movimiento DEV-…. Todo o nada."""
-    require(user, "edit")
+    require(user, "stock")
     exit_mv = ret.exit_movement
     lock(session, rows=[ret, exit_mv], parts=[ln.part_id for ln in ret.lines])
     _editable(ret)
@@ -228,7 +228,7 @@ def process_return(session: Session, ret: WarehouseReturn, user: User | None = N
 
 def cancel_return(session: Session, ret: WarehouseReturn, user: User | None = None) -> WarehouseReturn:
     """Anula una devolución que aún no se procesó (nunca movió existencias)."""
-    require(user, "edit")
+    require(user, "stock")
     lock(session, rows=[ret])
     _editable(ret)
     ret.status = int(W.CANCELLED)

@@ -129,8 +129,8 @@ def test_orden_de_compra_de_una_sola_empresa(session, base, two, people):
     r_alsm = _approved_req(session, base, people, two["alsm"])
     items = [dict(requisition_line_id=r.lines[0].id, supplier_part_id=base["sp_unit"].id) for r in (r_al, r_alsm)]
     with pytest.raises(ValidationError, match="empresas distintas"):
-        rsvc.create_order_from_requisition_lines(session, base["sup"].id, items, user=people["operator"])
-    po = rsvc.create_order_from_requisition_lines(session, base["sup"].id, items[:1], user=people["operator"])
+        rsvc.create_order_from_requisition_lines(session, base["sup"].id, items, user=people["buyer"])
+    po = rsvc.create_order_from_requisition_lines(session, base["sup"].id, items[:1], user=people["buyer"])
     assert po.company_id == two["al"].id
     with pytest.raises(ValidationError, match="no mezcla empresas"):
         posvc.add_line(session, po, base["sp_unit"], 1, requisition_line_id=r_alsm.lines[0].id)

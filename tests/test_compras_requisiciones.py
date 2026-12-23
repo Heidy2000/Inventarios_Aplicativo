@@ -33,12 +33,12 @@ def approved(session, base, people, part, qty):
 def test_sin_requisicion_no_hay_orden(session, base, people):
     po = posvc.create_purchase_order(session, base["sup"])
     with pytest.raises(ValidationError, match="requisición aprobada"):
-        posvc.add_line(session, po, base["sp_unit"], 1, user=people["operator"])
+        posvc.add_line(session, po, base["sp_unit"], 1, user=people["buyer"])
     # una requisición sin aprobar tampoco sirve
     draft = rsvc.create_requisition_with_lines(session, "Mantenimiento", [dict(part_id=base["screw"].id, quantity=5)],
                                                user=people["requester"], cost_center_id=base["cc"].id)
     with pytest.raises(ValidationError, match="solo se compra lo de requisiciones aprobadas"):
-        posvc.add_line(session, po, base["sp_unit"], 1, requisition_line_id=draft.lines[0].id, user=people["operator"])
+        posvc.add_line(session, po, base["sp_unit"], 1, requisition_line_id=draft.lines[0].id, user=people["buyer"])
 
 
 def test_solo_lo_pendiente_redondeado_al_empaque_y_mismo_articulo(session, base, people):
@@ -46,10 +46,10 @@ def test_solo_lo_pendiente_redondeado_al_empaque_y_mismo_articulo(session, base,
     po = posvc.create_purchase_order(session, base["sup"])
     rl = req.lines[0].id
     with pytest.raises(ValidationError, match="mismo artículo"):
-        posvc.add_line(session, po, base["sp_motor"], 1, requisition_line_id=rl, user=people["operator"])
+        posvc.add_line(session, po, base["sp_motor"], 1, requisition_line_id=rl, user=people["buyer"])
     with pytest.raises(ValidationError, match="hasta 1 empaques de 100"):  # 3 tornillos = 1 caja de 100
-        posvc.add_line(session, po, base["sp"], 2, requisition_line_id=rl, user=people["operator"])
-    posvc.add_line(session, po, base["sp"], 1, requisition_line_id=rl, user=people["operator"])
+        posvc.add_line(session, po, base["sp"], 2, requisition_line_id=rl, user=people["buyer"])
+    posvc.add_line(session, po, base["sp"], 1, requisition_line_id=rl, user=people["buyer"])
     assert prc.to_purchase_by_line(session, req)[rl] == 0
 
 
@@ -60,7 +60,7 @@ def test_convertir_otra_vez_no_duplica_lo_pedido(session, base, people):
     rl = req.lines[0].id
     rsvc.create_order_from_requisition_lines(
         session, base["sup"].id, [dict(requisition_line_id=rl, supplier_part_id=base["sp_unit"].id)],
-        user=people["operator"])
+        user=people["buyer"])
     assert req.status == R.CLOSED  # todo lo aprobado quedó en una orden
     msvc.register_exit(session, [dict(part_id=base["screw"].id, quantity=2, location_id=base["a"].id)],
                        requisition_id=req.id, received_by="Ana", user=people["operator"])
@@ -68,7 +68,7 @@ def test_convertir_otra_vez_no_duplica_lo_pedido(session, base, people):
     with pytest.raises(ValidationError, match="solo se compra lo de requisiciones aprobadas"):
         rsvc.create_order_from_requisition_lines(
             session, base["sup"].id, [dict(requisition_line_id=rl, supplier_part_id=base["sp_unit"].id)],
-            user=people["operator"])
+            user=people["buyer"])
 
 
 def test_lo_recibido_y_entregado_no_se_cuenta_dos_veces(session, base, people):
@@ -76,9 +76,9 @@ def test_lo_recibido_y_entregado_no_se_cuenta_dos_veces(session, base, people):
     rl = req.lines[0].id
     po = rsvc.create_order_from_requisition_lines(
         session, base["sup"].id, [dict(requisition_line_id=rl, supplier_part_id=base["sp_unit"].id, quantity=4)],
-        user=people["operator"])
+        user=people["buyer"])
     assert prc.coverage(session, [rl])[rl]["por_comprar"] == 6 and req.status == R.ORDERED
-    posvc.place_order(session, po, user=people["operator"])
+    posvc.place_order(session, po, user=people["buyer"])
     msvc.register_entry(session, [dict(po_line_id=po.lines[0].id, quantity=4, location_id=base["a"].id,
                                        list_price=100)], purchase_order_id=po.id, invoice_number="F-1",
                         invoice_date=date.today(), user=people["operator"])
@@ -94,7 +94,7 @@ def test_bandeja_reune_varias_requisiciones_en_una_orden(session, base, people):
     tray = prc.purchasable_lines(session)
     assert [(ln.requisition_id, c["por_comprar"]) for ln, c in tray] == [(r1.id, 3), (r2.id, 5)]
     po = rsvc.create_order_from_requisition_lines(
-        session, base["sup"].id, [dict(requisition_line_id=r.lines[0].id) for r in (r1, r2)], user=people["operator"])
+        session, base["sup"].id, [dict(requisition_line_id=r.lines[0].id) for r in (r1, r2)], user=people["buyer"])
     # sin referencia elegida usa la del proveedor de menor empaque (por unidad) y pide lo pendiente
     assert [(ln.supplier_part_id, ln.quantity) for ln in po.lines] == [(base["sp_unit"].id, 3), (base["sp_unit"].id, 5)]
     assert r1.status == r2.status == R.CLOSED and prc.purchasable_lines(session) == []
@@ -104,11 +104,11 @@ def test_bandeja_reune_varias_requisiciones_en_una_orden(session, base, people):
 def test_orden_cancelada_vuelve_a_la_bandeja(session, base, people):
     req = approved(session, base, people, base["screw"], 7)
     po = rsvc.create_order_from_requisition_lines(session, base["sup"].id,
-                                                  [dict(requisition_line_id=req.lines[0].id)], user=people["operator"])
+                                                  [dict(requisition_line_id=req.lines[0].id)], user=people["buyer"])
     assert req.status == R.CLOSED
     with pytest.raises(ValidationError, match="ya no se puede anular"):  # cerrada en OC
         rsvc.cancel_requisition(session, req, "Ya no se necesita", user=people["requester"])
-    posvc.cancel_order(session, po, user=people["operator"])
+    posvc.cancel_order(session, po, user=people["buyer"])
     assert po.status == POS.CANCELLED and req.status == R.APPROVED
     assert prc.to_purchase_by_line(session, req)[req.lines[0].id] == 7
     rsvc.cancel_requisition(session, req, "Ya no se necesita", user=people["requester"])  # sin órdenes abiertas
@@ -128,9 +128,9 @@ def test_no_mezcla_elementos_y_servicios(session, base, people):
     with pytest.raises(ValidationError, match="no mezcla"):
         rsvc.create_order_from_requisition_lines(
             session, base["sup"].id, [dict(requisition_line_id=rs.lines[0].id),
-                                      dict(requisition_line_id=re_.lines[0].id)], user=people["operator"])
+                                      dict(requisition_line_id=re_.lines[0].id)], user=people["buyer"])
     os_ = rsvc.create_order_from_requisition_lines(session, base["sup"].id,
-                                                   [dict(requisition_line_id=rs.lines[0].id)], user=people["operator"])
+                                                   [dict(requisition_line_id=rs.lines[0].id)], user=people["buyer"])
     assert os_.order_type == "servicio" and os_.reference.startswith("OS-")
 
 

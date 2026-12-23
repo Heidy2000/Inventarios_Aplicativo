@@ -20,7 +20,8 @@ from .status import RequisitionStatus, Role
 DEMO_PASSWORD = "demo12345"
 DEMO_USERS = [
     ("aprobador", "Laura Gómez", "Compras", Role.APPROVER),  # aprobación general
-    ("gerente", "Marta Díaz", "Mantenimiento", Role.REQUESTER),  # aprueba el nivel del área de Mantenimiento
+    ("gerente", "Marta Díaz", "Mantenimiento", Role.AREA_APPROVER),  # aprueba el nivel del área de Mantenimiento
+    ("compras", "Paula Torres", "Compras", Role.BUYER),
     ("operador", "Carlos Ruiz", "Bodega", Role.OPERATOR),
     ("solicitante", "Andrés Pérez", "Mantenimiento", Role.REQUESTER),
     ("lector", "Auditoría", "Control interno", Role.VIEWER),
@@ -104,8 +105,8 @@ def load_demo_data(session: Session, with_demo_users: bool = False) -> None:
             usvc.update_user(session, u, area_id=area_by_name[u.department].id)
     if "gerente" in users:
         usvc.set_area_approver(session, CC["mant"], users["gerente"].id)
-    if "operador" in users:
-        usvc.set_area_approver(session, CC["ops"], users["operador"].id)
+    if "aprobador" in users:  # área cuyo aprobador es también el general: una sola aprobación cubre los dos niveles
+        usvc.set_area_approver(session, CC["ops"], users["aprobador"].id)
 
     SP = {}
     SP["tornillo"] = csvc.create_supplier_part(session, P["tornillo"], E["ferre"], "FI-T620", pack_quantity=100,

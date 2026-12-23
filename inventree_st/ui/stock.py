@@ -57,7 +57,7 @@ def render_locations():
             items = stsvc.query_stock(s, location_id=lid)
             table(_item_rows(items), key=f"loc_items_{lid}", select=False)
         with t2:
-            if allowed("edit"):
+            if allowed("stock"):
                 opts = _loc_options()
                 pids = [i for i in opts if i != lid]
                 with st.form(f"loc_edit_{lid}"):
@@ -80,7 +80,7 @@ def render_locations():
                                                                is_warehouse=is_wh, consignment_supplier_id=consig,
                                                                owner_company_id=owner if is_wh else None),
                             "Ubicación actualizada.")
-    if allowed("edit"):
+    if allowed("stock"):
         with st.expander("➕ Nueva ubicación", expanded=not locs):
             opts = _loc_options()
             with st.form("loc_new", clear_on_submit=True):
@@ -108,7 +108,7 @@ def render_stock():
     page_header("Existencias", "Consultar y operar")
     st.caption("Cada fila es un ítem de stock: una cantidad de una parte en una ubicación, con su lote o serial.")
 
-    if allowed("edit"):
+    if allowed("stock"):
         with st.expander("➕ Registrar existencia (entrada manual / inventario inicial)"):
             pid = pick_part("Parte", "new_stock_part", where=lambda p: not p.virtual)
             part = s.get(Part, pid) if pid else None
@@ -179,7 +179,7 @@ def _stock_detail(item: StockItem):
         st.markdown(" · ".join(extra))
 
     names = ["Historial"]
-    if allowed("edit") and item.in_stock:
+    if allowed("stock") and item.in_stock:
         names = ["Mover", "Entrada", "Salida", "Conteo", "Dividir", "Estado"] + \
                 (["Serializar"] if item.part.trackable and not item.serial else []) + names
     tabs = dict(zip(names, st.tabs(names)))
@@ -354,14 +354,14 @@ def render_cost_centers():
                 return dict(code=code, name=name, kind=kind, area_id=area, active=active, accounting_code=acc)
         return None
 
-    if cid and allowed("edit"):
+    if cid and allowed("stock"):
         cc = s.get(CostCenter, cid)
         st.subheader(cc.label)
         data = form(f"cc_edit_{cid}", cc)
         if data:
             act(lambda s, u: ccsvc.update_cost_center(s, s.get(CostCenter, cid), user=u, **data),
                 "Centro de costo actualizado.")
-    if allowed("edit"):
+    if allowed("stock"):
         with st.expander("➕ Nuevo centro de costo", expanded=not ccs):
             data = form("cc_new")
             if data:

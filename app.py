@@ -7,7 +7,7 @@ import streamlit as st
 from sqlalchemy.engine import make_url
 
 from inventree_st.db import init_db, make_engine, make_session_factory, resolve_database_url, session_scope
-from inventree_st.services.access import page_allowed
+from inventree_st.services.access import landing_page, page_allowed
 from inventree_st.services.ledger import bootstrap_opening_balances
 from inventree_st.ui import (
     admin, consignment, home, movements, parts, purchasing, reports, requisitions, stock, warehouse_docs,
@@ -48,8 +48,18 @@ def main():
             st.navigation([st.Page(admin.render_login, title="Ingresar")]).run()
             return
 
-        def P(fn, **kw):  # cada opción lleva su ícono (ui/theme.py, PAGE_ICONS)
-            return st.Page(fn, icon=page_icon(kw.get("url_path", "")), **kw)
+        # Cada página se crea solo si el rol la permite (services/access.py). Lo que no está en el menú tampoco se abre
+        # escribiendo su dirección, y los servicios vuelven a validar cada operación.
+        PAGES.clear()
+        landing = landing_page(session, user)  # no todos los roles tienen Inicio: abre el primer módulo permitido
+
+        def P(fn, title, url_path):
+            """Página con su ícono (ui/theme.py, PAGE_ICONS), registrada en PAGES; None si el rol no la permite."""
+            if not page_allowed(session, user, url_path):
+                return None
+            PAGES[url_path] = st.Page(fn, title=title, url_path=url_path, icon=page_icon(url_path),
+                                      default=url_path == landing)
+            return PAGES[url_path]
 
         # Menú superior por módulos (st.navigation position="top"): cada clave es un desplegable;
         # la clave "" deja «Inicio» como enlace suelto. El orden de las claves es el orden en la barra:
@@ -81,7 +91,7 @@ def main():
             ]),
         ]
         pages = {
-            "": [P(home.render, title="Inicio", url_path="inicio", default=True)],
+            "": [P(home.render, title="Inicio", url_path="inicio")],
             "Requisiciones": [
                 P(requisitions.render_requisitions_elements, title="Requisiciones de elementos",
                   url_path="requisiciones"),
@@ -100,18 +110,13 @@ def main():
             account: [P(admin.render_account, title="Mi cuenta", url_path="cuenta"),
                       P(admin.logout, title="Cerrar sesión", url_path="cerrar-sesion")],
         }
-        # Cada página se muestra solo si el rol la permite (services/access.py). Lo que no está en el menú tampoco
-        # se abre escribiendo su dirección, y los servicios vuelven a validar cada operación.
-        pages = {g: [p for p in ps if page_allowed(session, user, p.url_path)] for g, ps in pages.items()}
+        pages = {g: [p for p in ps if p is not None] for g, ps in pages.items()}
         pages = {g: ps for g, ps in pages.items() if ps}
 
         # tras filtrar por rol: el subtítulo de cada subgrupo va en su primera opción visible
-        visible = {p.url_path for p in pages.get("Almacén", [])}
-        nav_group_headers([(title, next(p.url_path for p in group if p.url_path in visible))
-                           for title, group in almacen_groups if any(p.url_path in visible for p in group)])
+        visible = [(title, [p for p in group if p is not None]) for title, group in almacen_groups]
+        nav_group_headers([(title, group[0].url_path) for title, group in visible if group])
 
-        PAGES.clear()
-        PAGES.update({p.url_path: p for group in pages.values() for p in group})
         show_flash()
         page = st.navigation(pages, position="top")
         group = next((g for g, ps in pages.items() if any(p is page or p.url_path == page.url_path for p in ps)), "")
@@ -124,8 +129,9 @@ def main():
         if source.startswith("SQLite"):
             st.caption("⚠️ Base SQLite local: los datos no persisten en Streamlit Cloud.")
         # ícono para page_header: el del menú; Inicio no lleva ícono en la barra, pero en su encabezado va la casa
-        st.session_state["_page_icon"] = ("home" if page.url_path in ("", "inicio")
-                                          else PAGE_ICONS.get(page.url_path, DEFAULT_ICON))
+        # (la página por defecto llega con url_path vacío: se busca su ruta real en PAGES)
+        path = next((k for k, p in PAGES.items() if p.url_path == page.url_path), "inicio")
+        st.session_state["_page_icon"] = "home" if path == "inicio" else PAGE_ICONS.get(path, DEFAULT_ICON)
         page.run()
     finally:
         session.close()

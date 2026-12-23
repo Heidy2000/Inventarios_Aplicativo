@@ -42,8 +42,8 @@ aprobación, órdenes de compra por recibir y últimos movimientos.
   requerida) y dos pestañas: *Información general* (encabezado) y *Suministro* (referencias y cantidades, con la
   trazabilidad de la requisición al final).
 - **Aprobaciones**: bandeja de cada aprobador (del área o general) con lo que espera su decisión: aprobar
-  (pudiendo bajar la cantidad aprobada), devolver al solicitante o anular. Lo ven los aprobadores de área (de
-  cualquier rol) y el rol Aprobador general; el Administrador la ve para devolver o anular atascadas.
+  (pudiendo bajar la cantidad aprobada), devolver al solicitante o anular. Lo ven los roles Aprobador de área y
+  Aprobador general; el Administrador la ve para devolver o anular atascadas.
 
 ### Compras
 
@@ -118,18 +118,19 @@ inicial está en `scripts/empresas_bodegas.py`.
 
 Aprobación en **dos niveles, en orden** (confirmado por Área Limpia el 14-dic-2026):
 
-1. Un usuario con rol *Solicitante* o superior crea la requisición (**Creada**). El **área** es la de su usuario
+1. Un usuario con rol *Solicitante*, *Aprobador de área* o *Administrador* crea la requisición (**Creada**). El **área** es la de su usuario
    (no se elige); el gasto se carga al **centro de costo** o placa, que sí se elige. Tipo de compra obligatorio:
    Especializada, Estratégica, Urgente u Otros. Consecutivo único REQ-0001…
 2. La **envía a aprobación**. Pasa a **En aprobación del área**: la decide el **aprobador asignado al área**
    (Config → Administración → Áreas y aprobadores). Si cambia el gerente, las pendientes pasan al nuevo.
 3. Aprobada por el área, pasa a **En aprobación general**: la decide solo un usuario con rol *Aprobador
-   general* (de cualquier área; el administrador no). Aprobada, queda **En compras**.
+   general* (de cualquier área; el administrador no). Aprobada, queda **En compras**. Si el aprobador del área es
+   también Aprobador general (caso de Financiera), aprueba una sola vez y quedan registrados los dos niveles.
 4. Cada nivel puede **aprobar** (y bajar la cantidad aprobada por línea, nunca subirla; 0 excluye la línea),
    **devolver** al solicitante (observación obligatoria; queda *Devuelta*, se corrige y al reenviarla vuelve a
    empezar en el área) o **anular** (motivo obligatorio). Nada se borra.
-5. Segregación de funciones: nadie decide su propia requisición, y quien aprobó el nivel del área no aprueba el
-   general. Si quien solicita es el aprobador de su área, ese nivel queda registrado como omitido y decide el
+5. Segregación de funciones: nadie decide su propia requisición y, fuera del caso anterior, quien aprobó el nivel
+   del área no aprueba el general. Si quien solicita es el aprobador de su área, ese nivel queda registrado como omitido y decide el
    aprobador general.
 6. **Compras → Órdenes de compra**, pestaña *Requisiciones por comprar*, reúne las líneas aprobadas con algo pendiente (aprobado − entregado
    desde bodega − ya pedido) y crea una orden con líneas de una o varias requisiciones. Una requisición puede
@@ -145,29 +146,34 @@ quién hizo cada acción, cuándo, con qué observación y los cambios de cantid
 
 ## Roles y permisos
 
-Revisado con Área Limpia el 16-dic-2026. Inicio y Reportes están abiertos a todos; el resto de módulos depende del
-rol. La tabla de permisos está en `services/common.py` (PERMISSIONS) y la de páginas en `services/access.py`
-(PAGE_PERMS): una página que no aparece en el menú tampoco se abre escribiendo su dirección, y cada operación se
-vuelve a validar en los servicios.
+Revisado con Área Limpia el 22-dic-2026: cada perfil abre solo su módulo. La tabla de permisos está en
+`services/common.py` (PERMISSIONS) y la de páginas en `services/access.py` (PAGE_PERMS): una página que no aparece en
+el menú tampoco se abre escribiendo su dirección, y cada operación se vuelve a validar en los servicios. La tabla de
+**Config → Administración → Usuarios** se calcula de esas mismas reglas.
 
-| Rol | Inicio y Reportes | Requisiciones | Aprobaciones | Compras y Almacén (consulta) | Registrar compras y movimientos | Administrar |
-|---|---|---|---|---|---|---|
-| Administrador | ✔ | Todas | Solo vigila: devuelve o anula atascadas, no aprueba | ✔ | ✔ | ✔ |
-| Aprobador general | ✔ | Las que le corresponden | ✔ (único que decide el nivel general) | ✔ (solo lectura) | | |
-| Operador | ✔ | Las suyas y las aprobadas | | ✔ | ✔ | |
-| Solicitante | ✔ (solo reportes de requisiciones) | Las suyas | Solo si aprueba un área | | | |
-| Lector | ✔ | Todas (solo lectura) | | ✔ (solo lectura) | | |
+| Rol | Inicio | Requisiciones | Aprobaciones | Compras | Almacén | Reportes | Administrar |
+|---|---|---|---|---|---|---|---|
+| Administrador | ✔ | Todas | Solo vigila: devuelve o anula atascadas, no aprueba | Registra | Registra | Todos | ✔ |
+| Aprobador general | ✔ | Consulta las que le corresponden; no crea | Nivel general (y el del área que tenga asignada) | Consulta | Consulta | Todos | |
+| Aprobador de área | ✔ | Las suyas y las de su área | Nivel del área que tenga asignada | | | Solo de requisiciones | |
+| Compras | | | | Registra | | | |
+| Operador de inventario | | | | | Registra | | |
+| Solicitante | ✔ | Las suyas | | | | Solo de requisiciones | |
+| Solo lectura | | | | | | Todos | |
 
-Toda requisición pasa por el **Aprobador general** (rol propio; el aprobador de área no es un rol sino una
-asignación en cada área). Ni el administrador decide ese nivel (16-dic-2026), por eso conviene tener al menos dos
-aprobadores generales activos: nadie decide su propia requisición. El rol Aprobador general aprueba y consulta, pero no registra órdenes de compra, entradas ni salidas (separación entre
-aprobar y ejecutar, decidida el 16-dic-2026). En Inicio, el solicitante ve el seguimiento de sus requisiciones; los
-demás roles, además, el resumen de inventario y compras.
-
-La aprobación del **área** no depende del rol: la hace el usuario asignado como aprobador del área (cualquier rol
-excepto Lector). Todo usuario activo debe tener área: no se crea ni se modifica un usuario sin ella, y uno
-sin área (por ejemplo, el primer administrador o usuarios de antes) no puede crear requisiciones hasta que se le
-asigne.
+- **Compras y Operador de inventario** eran un solo rol hasta el 22-dic-2026. Los usuarios que tenían el rol combinado
+  (`operador`) quedan como Operador de inventario: a quien compre hay que darle el rol Compras. Quien compra no recibe
+  la mercancía, y ninguno de los dos crea requisiciones.
+- **Carga masiva**: el Operador no carga empresas ni referencias de proveedor (son de Compras, que las importa desde
+  *Compras → Empresas*).
+- **Aprobador de área** es un rol y además necesita un área asignada en *Áreas y aprobadores*. Los asignados antes de
+  que existiera el rol siguen aprobando y la pantalla avisa para que se les cambie.
+- **Aprobador general**: decide el segundo nivel. Ni el administrador lo reemplaza (16-dic-2026). Si es también el
+  aprobador de un área, su aprobación cubre los dos niveles. Aprueba y consulta, pero no registra órdenes, entradas ni
+  salidas. Tampoco crea requisiciones, porque nadie decide las suyas: las de su área las crea otra persona. Las que
+  haya creado antes las aprueba otro aprobador general, o se anulan y se crean con otro usuario.
+- Todo usuario activo debe tener área: no se crea ni se modifica un usuario sin ella, y uno sin área (por ejemplo, el
+  primer administrador) no puede crear requisiciones hasta que se le asigne.
 
 ### Qué requisiciones ve cada usuario
 
@@ -178,9 +184,9 @@ requisiciones (incluidas sus exportaciones y las listas de Área y Solicitante).
 | Usuario | Ve |
 |---|---|
 | Cualquiera | Las que creó y aquellas en las que tomó una decisión (aprobar, devolver, anular) |
-| Aprobador de un área (cualquier rol) | Además, las de su área ya enviadas a aprobación (no los borradores) |
+| Aprobador de un área | Además, las de su área ya enviadas a aprobación (no los borradores) |
 | Rol Aprobador general | Además, las que esperan la aprobación general |
-| Operador | Además, las aprobadas en adelante y las anuladas después de aprobarse (para atenderlas) |
+| Compras y Operador de inventario | Además, las aprobadas en adelante y las anuladas después de aprobarse (para atenderlas) |
 | Administrador y Lector | Todas |
 
 Los permisos se validan en la **capa de servicios** (`inventree_st/services/common.py`), no solo ocultando
@@ -201,8 +207,8 @@ streamlit run app.py
 
 La app abre en <http://localhost:8501>. La primera vez pide crear el usuario administrador. Luego, en
 **Config → Administración → Datos**, se pueden cargar datos de ejemplo y, si se quiere, usuarios de demostración
-(`aprobador`, `gerente`, `operador`, `solicitante`, `lector`, con contraseña `demo12345`; `gerente` aprueba el
-área Mantenimiento y `aprobador` hace la aprobación general).
+(`aprobador`, `gerente`, `compras`, `operador`, `solicitante`, `lector`, con contraseña `demo12345`; `gerente` aprueba el
+área Mantenimiento; `aprobador` hace la aprobación general y también es el aprobador del área Operaciones).
 
 **Base de datos.** La app busca la conexión en este orden:
 

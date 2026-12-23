@@ -27,7 +27,7 @@ def _validate_company(session: Session, data: dict, company_id: int | None) -> d
 
 
 def create_company(session: Session, user: User | None = None, **data) -> Company:
-    require(user, "edit")
+    require(user, "purchase")
     data = _validate_company(session, {k: v for k, v in data.items() if k in COMPANY_FIELDS}, None)
     c = Company(**data)
     session.add(c)
@@ -36,7 +36,7 @@ def create_company(session: Session, user: User | None = None, **data) -> Compan
 
 
 def update_company(session: Session, company: Company, user: User | None = None, **changes) -> Company:
-    require(user, "edit")
+    require(user, "purchase")
     data = {k: getattr(company, k) for k in COMPANY_FIELDS}
     data.update({k: v for k, v in changes.items() if k in COMPANY_FIELDS})
     data = _validate_company(session, data, company.id)
@@ -49,8 +49,9 @@ def update_company(session: Session, company: Company, user: User | None = None,
 def create_supplier_part(session: Session, part: Part, supplier: Company, SKU: str, *, pack_quantity=1,
                          base_cost=None, manufacturer: str = "", MPN: str = "", description: str = "",
                          packaging: str = "", lead_time_days: int | None = None, primary: bool = False,
-                         link: str = "", user: User | None = None) -> SupplierPart:
-    require(user, "edit")
+                         link: str = "", user: User | None = None, _skip_perm: bool = False) -> SupplierPart:
+    if not _skip_perm:
+        require(user, "purchase")
     if not supplier.is_supplier:
         raise ValidationError(f"«{supplier.name}» no está marcada como proveedor.")
     if not part.purchaseable:
